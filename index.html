@@ -1195,6 +1195,7 @@ const NOTES = {
     `A fourteen-year-old who carries a paiza. The pass was real. Its young owner is not.`,
     `The stalls, the gate guards, and every small remark by a bystander. The facts on the ledger cards are real, and their sources are listed below.`,
     `The pictures and the sounds. The pictures were drawn for this game from what historians know about the clothes, animals, and buildings of the time. They are not evidence about the past. That includes the caravan on the title page and the view of Constantinople on the last page.`,
+    `The five curiosities. Four are real kinds of objects from the time: a pet cricket, a chess piece, a Venetian gold coin, and a blue stone. Where each one turns up in the game is invented. The fifth is a joke.`,
     `The lines you read when you look at an animal, a well, or a building. Some of them repeat real details from Marco Polo, William of Rubruck, a merchant's handbook, and books about animals. The moment around each detail is invented.`,
     `The music and the voices. The tunes were written for this game, and each one only suggests its region. Nobody knows exactly how the music of 1338 sounded. The voices are sounds, not words.`,
     `Where three real landmarks stand. The White Stupa, the cave temples, and the great minaret are real, but the game moved each one into view. Each "Look closer" card says where the real one is.`
@@ -1218,6 +1219,10 @@ const NOTES = {
     { use: `Look-at lines: 22 oxen pulling one tent on a cart; two months by ox cart; felt tents that come apart; fires of roots and dung`, cite: `William of Rubruck, The Journey of William of Rubruck (1253 to 1255), translated by W. W. Rockhill, University of Washington Silk Road texts.`, url: `https://depts.washington.edu/silkroad/texts/rubruck.html` },
     { use: `Look-at lines: post stations about every 25 miles, some with 400 horses; bells on every animal; a sign set up at night to show the way; salty water in the desert; horn bowls and no birds in the Pamir`, cite: `Marco Polo and Rustichello of Pisa, The Travels of Marco Polo, Yule and Cordier translation (the same book as above).`, url: `https://www.gutenberg.org/ebooks/10636` },
     { use: `Look-at lines: flour and salt fish for the road from Tana; ox, horse, and camel wagons; the goods of a merchant who dies; the weight of a bale of silk; linen sold for silver`, cite: `Francesco Pegolotti, The Practice of Commerce (the same handbook as above).`, url: `https://medieval.ucdavis.edu/20C/Cathay.html` },
+    { use: `Curiosity in Khanbaliq: crickets kept in cages for their song since the Tang dynasty`, cite: `Taiwan Review, "Singing insects in Chinese culture"; China Daily, "Cricket fighting."`, url: `https://www.chinadaily.com.cn/a/201205/11/WS5a29f934a3101a51ddf8e08e.html` },
+    { use: `Curiosity in Kashgar: chess began in India and spread west to Persia along the Silk Roads`, cite: `UNESCO Silk Roads Programme, "Traditional Strategy Games along the Silk Roads: Chess."`, url: `https://fr.unesco.org/silkroad/node/10994` },
+    { use: `Curiosity in Tana: Venice first minted the gold ducat in 1284`, cite: `Deutsche Bundesbank, "The ducat of Venice"; National Gallery, London, "Ducat of Doge Giovanni Soranzo."`, url: `https://www.bundesbank.de/en/bundesbank/numismatics/selected-objects/let-this-be-given-to-you-o-christ-616358` },
+    { use: `Curiosity in the Pamir: lapis lazuli from Badakhshan, ground into blue paint (ultramarine)`, cite: `AramcoWorld, "The Celestial Stone," March/April 2013.`, url: `https://archive.aramcoworld.com/issue/201302/the.celestial.stone.htm` },
     { use: `The White Stupa of Khanbaliq: finished in 1279, designed by Araniko for Kublai Khan`, cite: `University of Wisconsin-Madison Libraries, Digital Collections, "White Stupa of Miaoying Temple."`, url: `https://search.library.wisc.edu/digital/A5BJFTIWN4LZPM8J` },
     { use: `The White Stupa and Araniko`, cite: `Himalayan Art Resources, "Miaoying Temple and the White Stupa."`, url: `https://himalayanart.org/news/post.cfm?postID=251` },
     { use: `The cave temples near Shazhou (Dunhuang): cut into cliffs, a treasure house of Buddhist art`, cite: `UNESCO Silk Roads Programme, "Mogao Caves."`, url: `https://en.unesco.org/silkroad/silk-road-themes/world-heritage-sites/mogao-caves` },
@@ -1783,7 +1788,7 @@ const WORLD = {
         { id: 'hallA', kind: 'bld', type: 'china', x: 1, y: 1, w: 5, h: 3, name: `A market hall`, see: [`>Red posts hold up a roof of gray tiles. The corners of the roof curve up, as roofs in China often do.`] },
         { id: 'hallB', kind: 'bld', type: 'china', x: 7, y: 1, w: 4, h: 3, roof: 'blue', name: `A counting house`, see: [`>Clerks inside count goods and write lists. Every bale gets a mark before it leaves the city.`] },
         { id: 'stallA', kind: 'bld', type: 'stall', x: 14, y: 1, w: 2, h: 2, color: 'red', goods: 'rice', name: 'A grain stall', card: 'rice' },
-        { id: 'stallB', kind: 'bld', type: 'stall', x: 17, y: 1, w: 2, h: 2, color: 'blue', goods: 'cloth', name: `A silk stall`, see: [`>Bolts of silk lie on the counter. Silk is light and worth a lot, so it is a good load for a long road.`] },
+        { id: 'stallB', kind: 'bld', type: 'stall', x: 17, y: 1, w: 2, h: 2, color: 'blue', goods: 'cloth', name: `A silk stall`, see: [`>Bolts of silk lie on the counter. Silk is light and worth a lot, so it is a good load for a long road.`], egg: `>Under the counter, a cricket sings in a tiny cage. People in China had kept crickets as pets for hundreds of years, just to hear them sing.` },
         { id: 'src', kind: 'source', x: 16, y: 4, idx: 0, agrees: ['yusuf'], hint: `Look for the number of people.` },
         { id: 'yusuf', kind: 'npc', look: 'yusuf', name: 'Yusuf', x: 14, y: 9, face: 'left',
           hello: '@role',
@@ -2125,7 +2130,7 @@ const WORLD = {
       ],
       ents: [
         { id: 'dome', kind: 'bld', type: 'mud', x: 2, y: 1, w: 4, h: 3, dome: true, name: 'A book shop', card: 'paper' },
-        { id: 'houseB', kind: 'bld', type: 'mud', x: 13, y: 1, w: 5, h: 3, name: `A mud brick house`, see: [`>The walls are made of mud bricks that dried in the sun. A ladder leads to the flat roof.`] },
+        { id: 'houseB', kind: 'bld', type: 'mud', x: 13, y: 1, w: 5, h: 3, name: `A mud brick house`, see: [`>The walls are made of mud bricks that dried in the sun. A ladder leads to the flat roof.`], egg: `>A carved chess piece lies on the doorstep. Chess began in India and spread to Persia and beyond, carried by traders on these roads.` },
         { id: 'fruitstall', kind: 'bld', type: 'stall', x: 2, y: 8, w: 2, h: 2, color: 'green', goods: 'spice', name: 'A spice stall', card: 'pepper' },
         { id: 'wool', kind: 'bld', type: 'stall', x: 15, y: 8, w: 2, h: 2, color: 'red', goods: 'cotton', name: 'A cloth stall', card: 'cotton' },
         { id: 'fruit', kind: 'npc', look: 'fruit', name: 'A spice seller', x: 4, y: 9, face: 'right', lines: [`I sell pepper from the south and sweet melons from the gardens of Kashgar.`] },
@@ -2374,7 +2379,7 @@ const WORLD = {
           trust: false, best: ['gain', 'else'],
           note: `The boat owner is paid first, and every other captain waits for calm weather.`,
           offers: [{ now: true, choice: 'c', label: `I pay for the small boat that leaves tonight.` }] },
-        { id: 'barrels', kind: 'prop', sprite: 'barrel', x: 13, y: 6, name: `Barrels`, see: [`>Salted fish fills these barrels. A handbook for merchants says to carry flour and salt fish on the road east from here.`] },
+        { id: 'barrels', kind: 'prop', sprite: 'barrel', x: 13, y: 6, name: `Barrels`, see: [`>Salted fish fills these barrels. A handbook for merchants says to carry flour and salt fish on the road east from here.`], egg: `>A gold coin is stuck between two barrels. It is a ducat from Venice. Venice began making this coin in [[d|1284 CE]], and traders trusted it everywhere.` },
         { id: 'crates', kind: 'prop', sprite: 'crates', x: 6, y: 6, name: `Bales with no owner`, see: [`>A merchant died on the road and left these bales. The local lord keeps such goods unless the dead man's brother comes for them.`] }
       ]
     },
@@ -2403,7 +2408,7 @@ const WORLD = {
       ],
       ents: [
         { id: 'hutA', kind: 'bld', type: 'hut', x: 1, y: 5, w: 3, h: 3, name: `A stone house`, see: [`>A bowl made from a sheep's horn sits by the door. [[p|Marco Polo]] wrote that shepherds here ate from bowls like it.`] },
-        { id: 'hutB', kind: 'bld', type: 'hut', x: 16, y: 5, w: 3, h: 3, name: `A stone house`, see: [`>The sky above the roof is empty. [[p|Marco Polo]] wrote that he saw no birds flying this high.`] },
+        { id: 'hutB', kind: 'bld', type: 'hut', x: 16, y: 5, w: 3, h: 3, name: `A stone house`, see: [`>The sky above the roof is empty. [[p|Marco Polo]] wrote that he saw no birds flying this high.`], egg: `>A small blue stone sits on the windowsill. It is lapis lazuli from the mountains of Badakhshan, to the south. Painters grind it into the finest blue paint.` },
         { id: 'yakA', kind: 'animal', sprite: 'yak', x: 3, y: 3, name: 'A yak', lines: [`>The yak breathes slowly. The thin air does not seem to trouble it.`] },
         { id: 'yakB', kind: 'animal', sprite: 'yak', x: 5, y: 2, flip: true, name: `A yak`, see: [`>The yak's long hair hangs almost to the ground. Snow sits on its back and does not melt.`] },
         { id: 'pguide', kind: 'npc', look: 'pguide', name: 'A village guide', x: 6, y: 4, face: 'right',
@@ -2784,6 +2789,7 @@ const World = (function () {
         if (e.claim) { yield [at + '.claim', e.claim, 'prose']; yield [at + '.note', e.note, 'prose']; for (const [q, t] of Object.entries(e.asks)) yield [`${at}.asks.${q}`, t, 'prose']; }
         if (e.hint) yield [at + '.hint', e.hint, 'prose'];
         for (const t of e.see || []) yield [at + '.see', t, 'prose'];
+        if (e.egg) yield [at + '.egg', e.egg, 'prose'];
         for (const [r, t] of Object.entries(e.roleLines || {})) if (t) yield [`${at}.roleLines.${r}`, t, 'prose'];
         for (const o of e.offers || []) { yield [at + '.offer.label', o.label, 'prose']; if (o.say) yield [at + '.offer.say', o.say, 'prose']; if (o.lack) yield [at + '.offer.lack', o.lack, 'prose']; }
         for (const r of e.rules || []) { if (r.ask) yield [at + '.rule.ask', r.ask, 'ask']; if (r.msg) yield [at + '.rule.msg', r.msg, 'prose']; }
@@ -4391,7 +4397,7 @@ const RPG = (function () {
       free: { x: m.start.x, y: m.start.y }, path: [], goal: null, keys: [], pad: null, dlg: null, over: null, t: 0, tap: null, pet: null,
       local: m.ents.reduce((a, e) => a.concat((e.offers || []).filter(o => o.item).map(o => o.item)), []),
       view: { cols: WORLD.cols, rows: WORLD.rows, z: 2 }, base: [Art.paintMap(WORLD, mapId, 0), Art.paintMap(WORLD, mapId, 1)],
-      touch: touchSeen || !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches), statics: [], looks: {}
+      touch: touchSeen || !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches), statics: [], looks: {}, prints: []
     };
     for (const e of ents) W.byId[e.id] = e;
     // things that stand up, sorted back to front once (only the player moves)
@@ -4496,7 +4502,7 @@ const RPG = (function () {
       if (d) {
         const nx = p.x + VEC[d][0], ny = p.y + VEC[d][1]; if (p.dir !== d) { p.dir = d; showAct(); }
         if (nx >= 0 && ny >= 0 && nx < WORLD.cols && ny < WORLD.rows && !W.grid[ny][nx]) step(nx, ny);
-        else if (fresh) { W.bump = { d, t: W.t }; Sfx.play('bump'); }
+        else if (fresh) { W.bump = { d, t: W.t }; Sfx.play('bump'); W.bumps = (W.bumps || 0) + 1; if (W.bumps === 8) curiosity('wall', null); }
       }
     }
   }
@@ -4504,7 +4510,8 @@ const RPG = (function () {
     const p = W.p;
     p.dir = nx < p.x ? 'left' : nx > p.x ? 'right' : ny < p.y ? 'up' : 'down';
     if (W.pet) { W.pet.tx = p.x; W.pet.ty = p.y; if (p.x !== W.pet.x) W.pet.flip = p.x > W.pet.x; }
-    p.tx = nx; p.ty = ny; p.moving = true; p.prog = W.carry || 0; W.carry = 0; Sfx.step(groundOf(nx, ny));
+    p.tx = nx; p.ty = ny; p.moving = true; p.prog = W.carry || 0; W.carry = 0; W.bumps = 0; const gr = groundOf(nx, ny); Sfx.step(gr);
+    if (gr === 'sand' || gr === 'snow') { W.prints.push({ x: p.x, y: p.y, dir: p.dir, t: W.t, k: W.prints.length % 2, gr }); if (W.prints.length > 40) W.prints.shift(); }
   }
   /* what the feet land on, for the sound of a step */
   function groundOf(x, y) { const ch = W.m.rows[y][x], L = W.m.look; return ch === '=' ? 'wood' : (ch === ',' || ch === '+') ? (L.path === 'stone' ? 'stone' : 'dirt') : L.base === 'plaza' ? 'stone' : L.base; }
@@ -4559,6 +4566,13 @@ const RPG = (function () {
     const night = !!W.m.look.night;
     if (!night) for (const e of W.ents) if (e.kind === 'gate') drawGate(c, e, t);
     if (W.tap && t - W.tap.t < 450) { const k = (t - W.tap.t) / 450, s = 3 + k * 5; c.strokeStyle = `rgba(25,227,255,${1 - k})`; c.lineWidth = 1; c.strokeRect(Math.round(W.tap.x * T + 8 - s) + .5, Math.round(W.tap.y * T + 8 - s) + .5, Math.round(s * 2), Math.round(s * 2)); }
+    // footprints in sand and snow fade after a few seconds; a puff of dust or snow rises as a foot lands
+    if (!calm) for (const f of W.prints) {
+      const age = t - f.t; if (age > 7000) continue;
+      const a = .32 * (1 - age / 7000), side = (f.dir === 'up' || f.dir === 'down'), ox = side ? (f.k ? 5 : 9) : 7, oy = side ? 8 : (f.k ? 10 : 13);
+      c.fillStyle = f.gr === 'snow' ? `rgba(120,140,175,${a})` : `rgba(120,85,40,${a})`; c.fillRect(f.x * T + ox, f.y * T + oy, side ? 2 : 3, side ? 3 : 2);
+      if (age < 320) { const k = age / 320; c.fillStyle = f.gr === 'snow' ? `rgba(255,255,255,${.7 * (1 - k)})` : `rgba(235,210,160,${.7 * (1 - k)})`; for (let i = 0; i < 3; i++) c.fillRect(Math.round(f.x * T + 4 + i * 4 + (i - 1) * k * 4), Math.round(f.y * T + 13 - k * 5 - (i % 2)), 2, 1); }
+    }
     // everything that stands, back to front, with the player slotted in by the feet
     const ppx = Math.round(p.fx * T), ppy = Math.round(p.fy * T);
     const bk = W.bump && t - W.bump.t < 110 ? 2 : 0, bx = bk ? bk * VEC[W.bump.d][0] : 0, by = bk ? bk * VEC[W.bump.d][1] : 0;
@@ -4613,6 +4627,21 @@ const RPG = (function () {
         const cy = (e.y + e.h / 2) * T;
         if (e.fx === 'bells') { for (let i = 0; i < 3; i++) { const sw = calm ? 0 : Math.round(Math.sin(t / 240 + i * 2) * 1.5); c.drawImage(Art.bell(), 18 + i * 9 + sw, cy - 14 + (i % 2) * 7); } }
         if (e.fx === 'voice') { const a = calm ? .9 : .55 + .45 * Math.sin(t / 380); c.globalAlpha = a; c.drawImage(Art.bubble(), e.x * T - 24, cy - 16); c.drawImage(Art.bubble(), e.x * T - 14, cy + 4); c.globalAlpha = 1; }
+      }
+    }
+    // smoke rises from fires and chimneys
+    if (!calm) for (const e of W.ents) {
+      const fire = e.sprite === 'firepit', chim = e.type === 'wood' || e.type === 'hut'; if (!fire && !chim) continue;
+      const bx = fire ? e.x * T + 8 : e.x * T + (e.type === 'hut' ? 10 : e.w * T - 12), by = fire ? (e.y + 1) * T - 14 : e.y * T - (e.type === 'hut' ? 12 : 8);
+      for (let i = 0; i < 4; i++) { const ph = ((t / 1800) + i / 4) % 1, x = bx + Math.sin(ph * 6 + i) * 3 + ph * 6, y = by - ph * 22; c.fillStyle = `rgba(220,220,230,${.45 * (1 - ph)})`; const r = 1 + Math.round(ph * 2); c.fillRect(Math.round(x), Math.round(y), r, r); }
+    }
+    // now and then a few birds cross the sky. None fly in the high Pamir, where Marco Polo said he saw no birds.
+    if (!calm && !night && W.mapId !== 'p1' && !W.m.look.weather) {
+      const cyc = 26000, ph = (t + W.mapId.length * 7777) % cyc;
+      if (ph < 9000) {
+        const k = ph / 9000, x0 = -20 + k * (WORLD.cols * T + 40), y0 = 20 + Math.sin(k * 3) * 10 + (W.mapId.charCodeAt(1) % 4) * 14;
+        c.fillStyle = 'rgba(40,30,50,.75)';
+        for (let i = 0; i < 4; i++) { const bx = Math.round(x0 - i * 9 - (i % 2) * 3), by = Math.round(y0 + (i % 2) * 5 + i * 2), up = ((t / 160 + i) | 0) % 2; c.fillRect(bx, by, 1, 1); c.fillRect(bx - 2, by - up, 2, 1); c.fillRect(bx + 1, by - up, 2, 1); }
       }
     }
     const look = W.m.look;
@@ -4683,7 +4712,7 @@ const RPG = (function () {
       if (pr.ln[1]) steps += step(pr.ln[0] === pr.ln[1], `Match each real source. <b>${pr.ln[0]} of ${pr.ln[1]}</b>`);
       steps += step(false, H.fmt(W.m.goal));
     }
-    el.goal.innerHTML = `<p class="label">Goal</p><ol class="steps${rdy && !S.pre ? ' ready' : ''}">${steps}</ol>${carry.length ? `<p class="carry">You carry: <b>${carry.join(', ')}</b></p>` : ''}`;
+    el.goal.innerHTML = `<p class="label">Goal</p><ol class="steps${rdy && !S.pre ? ' ready' : ''}">${steps}</ol>${carry.length ? `<p class="carry">You carry: <b>${carry.join(', ')}</b></p>` : ''}${W.touch ? '' : '<p class="carry">Lost? Press <kbd>G</kbd> to walk to your next step.</p>'}`;
   }
   /* the controls, as pictures of keys on the picture itself, until the first source is stamped */
   function showKeys() {
@@ -4692,7 +4721,7 @@ const RPG = (function () {
     k.hidden = !on; if (!on) return;
     const tri = d => `<kbd class="kc ${d}"><svg viewBox="0 0 10 10"><path d="M5 1.5 9 8.5H1z"/></svg></kbd>`;
     k.innerHTML = W.touch ? `<span class="kc-lab">Tap to walk. Tap a person to talk.</span>`
-      : `<span class="kc-pad">${tri('up')}<span class="kc-row">${tri('left')}${tri('down')}${tri('right')}</span></span><span class="kc-lab">Walk</span><kbd class="kc wide">Space</kbd><span class="kc-lab">Talk</span>`;
+      : `<span class="kc-pad">${tri('up')}<span class="kc-row">${tri('left')}${tri('down')}${tri('right')}</span></span><span class="kc-lab">Walk</span><kbd class="kc wide">Space</kbd><span class="kc-lab">Talk</span><kbd class="kc">G</kbd><span class="kc-lab">Go to next step</span>`;
   }
   function showIdle() {
     const hint = '';
@@ -4766,6 +4795,15 @@ const RPG = (function () {
     showGoal(); showKeys();
     if (World.ready(WORLD, S, W.mapId) && !h._ok) { h._ok = 1; H.changed(); say(['#' + WORLD.readyLine], null, endDlg); } else endDlg();
   }
+  /* a curiosity: a small hidden find. Four are real objects of the time, and one is a joke. */
+  const EGGS = 5;
+  function curiosity(id, e) {
+    const S = H.state(); S.eggs = S.eggs || [];
+    if (S.eggs.includes(id)) return;
+    S.eggs.push(id); H.changed(); Sfx.play('pick');
+    const line = e ? e.egg : '>You walk into the wall again, and the wall wins again. A camel driver laughs so hard that he has to sit down.';
+    say([line, `#Curiosity found: ${S.eggs.length} of ${EGGS}. Look in your journal to see them all.`], e, endDlg);
+  }
   const SOUND_OF = { camel: 'camel', huddle: 'camel', horse: 'horse', yak: 'yak', donkey: 'donkey', argali: 'sheep', well: 'water', firepit: 'fire', ship: 'creak', boat: 'creak', wagon: 'creak', cart: 'creak' };
   function interact(e) {
     const S = H.state();
@@ -4775,6 +4813,7 @@ const RPG = (function () {
     if (e.claim) return meet(e);
     if (e.sight) return showSight(e);
     if (e.kind !== 'npc') Sfx.play(SOUND_OF[e.sprite] || SOUND_OF[e.type] || 'look');
+    if (e.egg && !(H.state().eggs || []).includes(e.id)) return curiosity(e.id, e);
     if (e.see) { const n = (W.looks[e.id] = (W.looks[e.id] || 0) + 1); return say([e.see[(n - 1) % e.see.length]], e, endDlg); }
     const after = () => (e.card ? showCard(e, () => offer(e)) : offer(e));
     const lines = World.linesFor(e, S.role);
@@ -4921,7 +4960,12 @@ const RPG = (function () {
         <p class="jr-stamp" data-say>${mine ? 'Your stamp: ' + esc(stampText(e, mine)) : 'You have not stamped this source yet.'}</p></div>`; }).join('') : `<p data-say>You have not talked to a source here yet.</p>`}
       <p class="label">Real sources you have matched here</p>
       ${srcs.length ? srcs.map(e => H.sourceCard(sc.sources[e.idx].id, sc.sources[e.idx].says)).join('') : `<p data-say>You have not matched a real source here yet.</p>`}
-      <p class="label">Ledger</p>${ledgerHtml()}`;
+      <p class="label">Ledger</p>${ledgerHtml()}
+      <p class="label">Curiosities</p><p data-say>${curioText()}</p>`;
+  }
+  function curioText() {
+    const n = (H.state().eggs || []).length;
+    return n >= EGGS ? 'You found all five curiosities. Well done, sharp eyes.' : `You have found ${n} of ${EGGS} curiosities. Some things are worth a second look, and one wall is worth a few bumps.`;
   }
   function bag() {
     const S = H.state(), lost = (S.role === 'merchant' && S.flags.robbed) || (S.role === 'envoy' && S.flags.paizaLost);
@@ -4961,6 +5005,7 @@ const RPG = (function () {
     }
     if (dir) { ev.preventDefault(); W.path = []; W.goal = null; if (!W.keys.includes(dir)) W.keys.push(dir); if (!ev.repeat) { W.tapDir = { d: dir, t: W.t }; W.fresh = true; } return; }
     if (go || k === 'e' || k === 'E') { if (onButton && go) return; ev.preventDefault(); if (!ev.repeat) act(); return; }
+    if (k === 'g' || k === 'G') { ev.preventDefault(); goNext(); return; }
     if (k === 'j' || k === 'J') openOver('journal', journal());
     else if (k === 'b' || k === 'B') openOver('bag', bag());
     else if (k === 'm' || k === 'M') H.sound();
@@ -4993,6 +5038,22 @@ const RPG = (function () {
     walkTo(tx, ty, my - ty * T);
   }
   /* walk to a tile; a tap on a person or thing walks up to it and talks */
+  /* the next thing to do here, for the G key: the pass clerk, then a source not yet stamped, then a real source not yet matched */
+  function nextGoal() {
+    const S = H.state();
+    if (S.pre) return W.ents.find(e => e.lottery);
+    const st = World.stamps(S, W.mapId), ln = World.links(S, W.mapId), p = W.p, d = e => Math.abs(e.x - p.x) + Math.abs(e.y - p.y);
+    const todo = World.advisers(WORLD, W.mapId).filter(e => !st[e.id]).map(e => W.byId[e.id]);
+    const src = World.sources(WORLD, W.mapId).filter(e => !ln[e.id]).map(e => W.byId[e.id]);
+    const list = (todo.length ? todo : src).filter(Boolean).sort((a, b) => d(a) - d(b));
+    return list[0] || null;
+  }
+  function goNext() {
+    if (W.dlg || W.over) return;
+    const e = nextGoal();
+    if (!e) { say(['#You have judged every source here. Now choose a way to go on. The glowing paths and doors show your choices.'], null, endDlg); return; }
+    walkTo(e.x, e.y);
+  }
   function walkTo(tx, ty, inTile) {
     const p = W.p, from = p.moving ? { x: p.tx, y: p.ty } : { x: p.x, y: p.y };
     let e = entAt(tx, ty);
