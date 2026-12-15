@@ -459,6 +459,18 @@ body.stopview .mapwrap { display: none; }
 .scene-pic { display: block; width: min(100%, 600px); height: auto; image-rendering: crisp-edges; image-rendering: pixelated; border-radius: 10px; margin: .5rem 0 1rem; }
 .title .scene-pic { margin: 1.3rem 0 1.1rem; box-shadow: 0 0 34px rgba(255, 77, 240, .25); }
 
+
+/* ---------- revision 6: the cohort board, for a projector ---------- */
+.boardview { position: fixed; inset: 0; z-index: 90; background: #000; display: grid; place-items: center; padding: 3vh 4vw; overflow: auto; }
+.board-in { width: min(1100px, 100%); }
+.board-in h2 { font-size: clamp(2rem, 5vw, 3.6rem); margin: .2rem 0 .4rem; color: #fff; text-shadow: 0 0 18px rgba(0, 229, 255, .6); }
+.board-rows { list-style: none; padding: 0; margin: 2rem 0; display: grid; gap: 1.6rem; }
+.board-rows li { display: grid; grid-template-columns: 9rem 1fr 5.5rem; grid-template-rows: auto auto; column-gap: 1rem; align-items: center; font-size: clamp(1.2rem, 2.6vw, 2rem); }
+.b-name { font-weight: 700; color: #fff; }
+.b-track { height: 1.4em; background: #15151f; border-radius: .5em; overflow: hidden; }
+.b-fill { display: block; height: 100%; border-radius: .5em; }
+.b-pct { font-weight: 700; color: #ffe600; text-align: right; }
+.b-n { grid-column: 2 / 4; font-size: .55em; color: #b9b9cc; }
 </style>
 </head>
 <body>
@@ -1449,6 +1461,7 @@ const Engine = (function () {
       out.died = true; out.fate = ch.fate;
       return out;
     }
+    s.picks = s.picks || {}; s.picks[id] = ch.id;     // the choice that stood, for callbacks later on the road
     const c = costFor(ch, s.role);
     if (c !== null) {
       if (c === 0) out.free = true;
@@ -1979,7 +1992,7 @@ const WORLD = {
           trust: true, best: ['know', 'gain'],
           note: `Qutlugh crossed four days ago, she gains nothing, and a real account gives the same thirty days.` },
         { id: 'qcamel', kind: 'animal', sprite: 'camel', x: 8, y: 9, name: `Qutlugh's camel`, see: [`>Wide, soft feet keep this camel from sinking into the sand.`] },
-        { id: 'yusuf', kind: 'npc', look: 'yusuf', name: 'Yusuf', x: 15, y: 8, face: 'left', lines: [`I let every traveler choose whose advice to follow. Choose well.`] },
+        { id: 'yusuf', kind: 'npc', look: 'yusuf', name: 'Yusuf', recall: { 's2.a': `You changed your paper notes for silver back in Ganzhou. That was smart. Out here, silver talks and paper does not.`, 's2.b': `I hear the bread seller laughed at your paper notes. The khan's paper does not travel. From now on, trust silver.`, 's2.c': `You hid your notes in your boot, and nobody even wanted them. The khan's paper does not travel. From now on, trust silver.` }, x: 15, y: 8, face: 'left', lines: [`I let every traveler choose whose advice to follow. Choose well.`] },
         { id: 'ycamel', kind: 'animal', sprite: 'camel', x: 15, y: 9, flip: true, name: `Yusuf's camel`, see: [`>The camel shuts its nose against the blowing dust. It can do that whenever the wind rises.`] },
         { id: 'well', kind: 'prop', sprite: 'well', x: 4, y: 9, name: `The last well`, see: [`>Fill your water skins here. [[p|Marco Polo]] wrote that some of the water in the desert ahead tastes of salt.`] },
         { id: 'sand', kind: 'sign', sprite: 'sign', x: 14, y: 2, name: 'A wooden sign', card: 'book',
@@ -2134,7 +2147,7 @@ const WORLD = {
         { id: 'fruitstall', kind: 'bld', type: 'stall', x: 2, y: 8, w: 2, h: 2, color: 'green', goods: 'spice', name: 'A spice stall', card: 'pepper' },
         { id: 'wool', kind: 'bld', type: 'stall', x: 15, y: 8, w: 2, h: 2, color: 'red', goods: 'cotton', name: 'A cloth stall', card: 'cotton' },
         { id: 'fruit', kind: 'npc', look: 'fruit', name: 'A spice seller', x: 4, y: 9, face: 'right', lines: [`I sell pepper from the south and sweet melons from the gardens of Kashgar.`] },
-        { id: 'yusuf', kind: 'npc', look: 'yusuf', name: 'Yusuf', x: 12, y: 7, face: 'left',
+        { id: 'yusuf', kind: 'npc', look: 'yusuf', name: 'Yusuf', recall: { 's5.a': `In the storm, you pressed yourself against the old camels. Jamal laughed at you then. He is not laughing now.`, 's5.c': `You climbed a dune in a sandstorm. I thought the sand had taken you. Next time, get down and stay down.` }, x: 12, y: 7, face: 'left',
           lines: [
             `Most goods cross Asia in short steps. One trader sells to the next. Few people walk the whole road.`,
             `I go on to [[l|Constantinople]]. Come with me by the north gate or by the south gate.`
@@ -2224,7 +2237,7 @@ const WORLD = {
           trust: true, best: ['know', 'gain'],
           note: `The mother buried her neighbors herself, and she gains nothing by warning you.` },
         { id: 'child', kind: 'npc', look: 'child', name: 'A child', x: 10, y: 9, face: 'left', lines: [`My mother says that we cannot play at the inn anymore.`] },
-        { id: 'yusuf', kind: 'npc', look: 'yusuf', name: 'Yusuf', x: 4, y: 7, face: 'right', lines: [`Sleep where you like tonight. We leave at sunrise.`] },
+        { id: 'yusuf', kind: 'npc', look: 'yusuf', name: 'Yusuf', recall: { 's4.a': `In the dark desert, you followed the bells. I tied those bells on myself. Real sounds keep a caravan alive.`, 's4.c': `In the dark desert, you sat down and waited for daylight. You were safe, but we lost a day looking for you.` }, x: 4, y: 7, face: 'right', lines: [`Sleep where you like tonight. We leave at sunrise.`] },
         { id: 'ycamel', kind: 'animal', sprite: 'camel', x: 4, y: 8, name: `Yusuf's camel`, see: [`>Yusuf's camel drinks for a long time at the stream. A thirsty camel can drink more than 100 liters at once.`] },
         { id: 'fire', kind: 'prop', sprite: 'firepit', x: 18, y: 6, name: `A camp fire`, see: [`>This fire burns roots and dry cattle dung. On the grasslands, people burn what the animals leave behind.`] },
         { id: 'camp', kind: 'gate', x: 17, y: 7, w: 2, h: 2, name: 'The meadow outside the village',
@@ -2350,7 +2363,7 @@ const WORLD = {
           },
           trust: true, best: ['know', 'else'],
           note: `The partner has ten years with this captain, and his facts can be checked.` },
-        { id: 'yusuf', kind: 'npc', look: 'yusuf', name: 'Yusuf', x: 8, y: 4, face: 'down', lines: [`Choose your ship with care. I will meet you on the other side.`] },
+        { id: 'yusuf', kind: 'npc', look: 'yusuf', name: 'Yusuf', recall: { 'n2.a': `Your felt boots saved your toes on the steppe. Two drivers in the other wagons were not so lucky.`, 'n2.c': `You waited all winter in Urgench and still caught up with us. That cost you silver, but it did not cost your fingers.` }, x: 8, y: 4, face: 'down', lines: [`Choose your ship with care. I will meet you on the other side.`] },
         { id: 'interp', kind: 'npc', look: 'interp', name: 'An interpreter', x: 12, y: 4, face: 'down',
           lines: [`I am an [[v|interpreter]]. I read Latin. Bring me any [[v|contract]] before you put your mark on it.`] },
         { id: 'shipA', kind: 'bld', type: 'ship', x: 3, y: 9, w: 5, h: 3, flag: 'venice', name: 'The ship from Venice', card: 'compass' },
@@ -2435,7 +2448,7 @@ const WORLD = {
         { id: 'foodman', kind: 'npc', look: 'foodman', name: 'A food seller', x: 8, y: 9, face: 'right',
           lines: [`I sell dried meat and hard bread. They need no fire. Yusuf pays for the caravan's food.`],
           offers: [{ item: 'food', drops: ['light'], label: `I pack dried food for twelve days.`, say: `>The seller fills two heavy bags with dried meat and hard bread.` }] },
-        { id: 'yusuf', kind: 'npc', look: 'yusuf', name: 'Yusuf', x: 12, y: 7, face: 'left', lines: [`I have friends in this village. Listen to them before you climb.`] },
+        { id: 'yusuf', kind: 'npc', look: 'yusuf', name: 'Yusuf', recall: { 's4.a': `In the dark desert, you followed the bells. I tied those bells on myself. Real sounds keep a caravan alive.`, 's4.c': `In the dark desert, you sat down and waited for daylight. You were safe, but we lost a day looking for you.` }, x: 12, y: 7, face: 'left', lines: [`I have friends in this village. Listen to them before you climb.`] },
         { id: 'ycamel', kind: 'animal', sprite: 'camel', x: 12, y: 8, name: `Yusuf's camel`, see: [`>Frost covers the camel's coat. It stands with its back to the wind.`] },
         { id: 'src', kind: 'source', x: 17, y: 9, idx: 0, agrees: ['pguide'], hint: `Look for the number of days.` },
         { id: 'pass', kind: 'gate', x: 9, y: 0, w: 2, h: 1, name: 'The road to the pass',
@@ -2575,7 +2588,7 @@ const WORLD = {
           trust: false, best: ['gain', 'else'],
           note: `The stranger was the only source for his story, and he would be holding your bags.`,
           offers: [{ now: true, choice: 'b', label: `I let the stranger translate for free.` }] },
-        { id: 'yusuf', kind: 'npc', look: 'yusuf', name: 'Yusuf', x: 8, y: 7, face: 'down', lines: [`Ask around before you trust anyone here. I will watch the bags.`] },
+        { id: 'yusuf', kind: 'npc', look: 'yusuf', name: 'Yusuf', recall: { 'p2.a': `The armed caravan was slow and cost silver, but nobody died. That is a good trade.`, 'p2.c': `Soldiers took your coat over that old seal. A seal is only as strong as the ruler behind it, and that khan is dead.`, 'p2.d': `You showed your paiza to a general. Out here, an order from a faraway khan is only a piece of metal.` }, x: 8, y: 7, face: 'down', lines: [`Ask around before you trust anyone here. I will watch the bags.`] },
         { id: 'table', kind: 'prop', sprite: 'table', x: 11, y: 7, name: `A writing table`, see: [`>Paper, ink, and a small scale sit on the table. Here, silver is weighed, not counted.`] },
         { id: 'kosmas', kind: 'npc', look: 'kosmas', name: 'Kosmas', x: 10, y: 7, face: 'down',
           lines: [
@@ -2790,6 +2803,7 @@ const World = (function () {
         if (e.hint) yield [at + '.hint', e.hint, 'prose'];
         for (const t of e.see || []) yield [at + '.see', t, 'prose'];
         if (e.egg) yield [at + '.egg', e.egg, 'prose'];
+        for (const [k, t] of Object.entries(e.recall || {})) yield [at + '.recall.' + k, t, 'prose'];
         for (const [r, t] of Object.entries(e.roleLines || {})) if (t) yield [`${at}.roleLines.${r}`, t, 'prose'];
         for (const o of e.offers || []) { yield [at + '.offer.label', o.label, 'prose']; if (o.say) yield [at + '.offer.say', o.say, 'prose']; if (o.lack) yield [at + '.offer.lack', o.lack, 'prose']; }
         for (const r of e.rules || []) { if (r.ask) yield [at + '.rule.ask', r.ask, 'ask']; if (r.msg) yield [at + '.rule.msg', r.msg, 'prose']; }
@@ -2854,6 +2868,7 @@ const World = (function () {
           if (e.kind === 'npc' && world.cast[e.look] && !art.HATS.includes(world.cast[e.look].hat)) errs.push(`${id}.${e.id}: no art for hat ${world.cast[e.look].hat}`);
         }
         if ((e.lines || e.offers || e.claim || e.card || e.sight || e.see) && e.kind !== 'gate' && !e.name) errs.push(`${id}.${e.id}: talks but has no name`);
+        for (const k of Object.keys(e.recall || {})) { const [sc, c] = k.split('.'), ch = story && story.scenes[sc] && (story.scenes[sc].choices || []).find(x => x.id === c); if (!ch || ch.kind === 'death') errs.push(`${id}.${e.id}: callback ${k} must name a choice that can stand`); }
         if (e.see && (!Array.isArray(e.see) || !e.see.length || e.see.length > 2 || e.see.some(t => t[0] !== '>') || e.lines || e.claim || e.card || e.offers || e.sight)) errs.push(`${id}.${e.id}: a thing to look at needs one or two narrator lines and nothing else`);
         if (e.sight) { const sg = (world.sights || {})[e.sight]; if (!sg) errs.push(`${id}.${e.id}: unknown sight ${e.sight}`); else if (!sg.name || !sg.text || !sg.where || !sg.src || !sg.art) errs.push(`sight ${e.sight}: needs a name, text, a note on where, a source, and a picture`); if (e.card || e.claim || e.offers) errs.push(`${id}.${e.id}: a sight cannot also be a card, a source, or a seller`); }
         if (e.card) { usedCards.add(e.card); if (!world.cards[e.card]) errs.push(`${id}.${e.id}: unknown ledger card ${e.card}`); }
@@ -4811,6 +4826,10 @@ const RPG = (function () {
     if (S.pre) { if (e.lottery) { W.path = []; W.goal = null; return H.lottery(); } return say(['#' + WORLD.pre], null, endDlg); }
     if (e.kind === 'source') return readSource(e);
     if (e.claim) return meet(e);
+    if (e.recall) {
+      const k = Object.keys(e.recall).find(k => { const [sc, c] = k.split('.'); return (S.picks || {})[sc] === c; }), h = World.heard(S, W.mapId);
+      if (k && !h['_r' + e.id]) { h['_r' + e.id] = 1; H.changed(); return say([e.recall[k]], e, () => interact(e)); }
+    }
     if (e.sight) return showSight(e);
     if (e.kind !== 'npc') Sfx.play(SOUND_OF[e.sprite] || SOUND_OF[e.type] || 'look');
     if (e.egg && !(H.state().eggs || []).includes(e.id)) return curiosity(e.id, e);
@@ -5073,6 +5092,8 @@ const RPG = (function () {
   const test = {
     state: () => H && H.state(),
     info() { if (!W) return null; const S = H.state(); return { pet: W.pet ? W.pet.sprite : null, map: W.mapId, x: W.p.x, y: W.p.y, dir: W.p.dir, moving: W.p.moving || W.path.length > 0 || !!W.goal, dlg: W.dlg ? W.dlg.mode : null, over: W.over ? W.over.kind : null, view: W.view, touch: W.touch, ready: World.ready(WORLD, S, W.mapId), held: World.held(S), heard: Object.keys(World.heard(S, W.mapId)), pre: !!S.pre, progress: World.progress(WORLD, S, W.mapId), cards: (S.cards || []).length }; },
+    /* make a decision or pick a road, as the gates and offers do, for whole-journey tests */
+    commit(c) { H.commit(c); }, road(r) { H.road(r); },
     /* judge every source here correctly, as a careful reader would */
     solve() { World.solve(WORLD, H.state(), W.mapId); H.state().tut = 1; H.changed(); showGoal(); showKeys(); },
     /* jump beside a thing and use it, or jump into a gate */
@@ -5455,6 +5476,7 @@ const RPG = (function () {
     }).join('');
     const others = m.ents.filter(e => !e.claim && e.kind !== 'gate' && e.lines && World.linesFor(e, S.role).length);
     if (others.length) html += `<details class="more"><summary>Other people and things here</summary>${others.map(e => `<p data-say><b>${esc(e.name)}.</b> ${World.linesFor(e, S.role).map(t => fmt(strip(t))).join(' ')}</p>`).join('')}</details>`;
+    for (const e of m.ents.filter(e => e.recall)) { const k = Object.keys(e.recall).find(k => { const [sc, c] = k.split('.'); return (S.picks || {})[sc] === c; }); if (k) html += `<p data-say><b>${esc(e.name)} remembers.</b> ${fmt(e.recall[k])}</p>`; }
     const looks = m.ents.filter(e => e.see);
     if (looks.length) html += `<details class="more"><summary>Look around</summary>${looks.map(e => `<p data-say><b>${esc(e.name)}.</b> ${e.see.map(t => fmt(strip(t))).join(' ')}</p>`).join('')}</details>`;
     const sights = m.ents.filter(e => e.sight).map(e => WORLD.sights[e.sight]);
@@ -5635,7 +5657,7 @@ const RPG = (function () {
         <h2>Read travel codes</h2>
         <p>Paste one student per line. Anything else on the line (a name, a form timestamp) is kept as the label. Nothing leaves this device.</p>
         <textarea id="codes" aria-label="Travel codes, one per line" placeholder="Maria G.  7K2M-0Q41-XA3B-99ZC"></textarea>
-        <div class="row" style="margin-top:.6rem"><button type="button" class="btn" data-act="decode">Read the codes</button><button type="button" class="btn quiet" data-act="copyTable">Copy the table for Sheets</button></div>
+        <div class="row" style="margin-top:.6rem"><button type="button" class="btn" data-act="decode">Read the codes</button><button type="button" class="btn quiet" data-act="copyTable">Copy the table for Sheets</button><button type="button" class="btn quiet" data-act="board">Show the cohort board</button></div>
         <p class="fine" id="tcopied" role="status"></p><div id="decoded">${decoded ? decodedHtml() : ''}</div>
         <h2>Run it</h2><ol>${T.run.map(t => `<li>${esc(curly(t))}</li>`).join('')}</ol><p>${esc(curly(T.homework))}</p><p>${esc(curly(T.preview))}</p>
         <h2>Stops and time</h2><div class="scroll"><table><thead><tr><th>Stop</th><th>Places</th><th>Words on a careful first pass</th><th>Minutes at 100 words a minute, plus walking</th></tr></thead><tbody>${R.stops.map(x => `<tr><td>${esc(x.name)}</td><td>${esc(x.places)}</td><td class="num">${x.words}</td><td class="num">${x.minutes}</td></tr>`).join('')}</tbody></table></div>
@@ -5873,6 +5895,24 @@ const RPG = (function () {
       const lines = ($('#codes').value || '').split(/\r?\n/).map(l => E.parseLine(STORY, WORLD, l)).filter(Boolean);
       decoded = lines; $('#decoded').innerHTML = decodedHtml();
     },
+    board() {
+      const note = $('#tcopied'), good = (decoded || []).filter(r => r.data);
+      if (!good.length) { note.textContent = 'Read some codes first.'; return; }
+      // one entry per seat: keep the code that got furthest
+      const seat = {}; for (const r of good) { const d = r.data, k = d.cohort + '.' + (d.number || r.label); if (!seat[k] || d.stop > seat[k].stop) seat[k] = d; }
+      const groups = {}; for (const d of Object.values(seat)) { const g = groups[d.cohort] = groups[d.cohort] || { n: 0, right: 0, seen: 0, arrived: 0 };
+        g.n++; g.right += d.stamps.right + d.links.right + d.items.filter(i => i.ok).length; g.seen += d.stamps.seen + d.links.seen + d.items.filter(i => i.faced).length; if (d.arrived) g.arrived++; }
+      const rows = Object.entries(groups).map(([c, g]) => ({ name: STORY.meta.cohorts[c] || 'Other', n: g.n, arrived: g.arrived, pct: g.seen ? Math.round(100 * g.right / g.seen) : null })).sort((a, b) => (b.pct === null ? -1 : b.pct) - (a.pct === null ? -1 : a.pct) || b.n - a.n);
+      const col = ['#39ff14', '#00e5ff', '#ff4df0', '#ffe600'];
+      const el = document.createElement('div'); el.className = 'boardview'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Cohort board');
+      el.innerHTML = `<div class="board-in"><p class="label">Surviving the Silk Road</p><h2>Source judges: class standings</h2>
+        <p class="fine">The score is the share of sources stamped, real sources matched, and decisions made right on the first try. It counts each student once and shows no names.</p>
+        <ol class="board-rows">${rows.map((r, i) => `<li><span class="b-name">${i === 0 && r.pct !== null && rows.length > 1 && r.pct > (rows[1].pct === null ? -1 : rows[1].pct) ? '<span aria-hidden="true">★ </span>' : ''}${esc(r.name)}</span><span class="b-track"><span class="b-fill" style="width:${r.pct === null ? 0 : Math.max(4, r.pct)}%;background:${col[i % 4]}"></span></span><span class="b-pct">${r.pct === null ? 'not yet' : r.pct + '%'}</span><span class="b-n">${r.n} ${r.n === 1 ? 'student' : 'students'}, ${r.arrived} reached Constantinople</span></li>`).join('')}</ol>
+        <button type="button" class="btn" data-act="closeBoard">Close</button></div>`;
+      document.body.appendChild(el); el.querySelector('button').focus();
+      el.addEventListener('keydown', ev => { if (ev.key === 'Escape') actions.closeBoard(); });
+    },
+    closeBoard() { const b = document.querySelector('.boardview'); if (b) b.remove(); const t = document.querySelector('[data-act="board"]'); if (t) t.focus(); },
     copyTable() {
       const t = $('#dtable'), note = $('#tcopied'); if (!t) { note.textContent = 'Read some codes first.'; return; }
       const tsv = Array.from(t.rows).map(r => Array.from(r.cells).map(c => c.innerText.replace(/\s+/g, ' ').trim()).join('\t')).join('\n');

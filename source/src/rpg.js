@@ -1,0 +1,776 @@
+/* The walk-around view. It draws one place from WORLD with Art, lets the player walk, talk, and carry
+   things, and hands every real decision to the host (ui.js), which hands it to the engine. */
+const RPG = (function () {
+  'use strict';
+  const T = 16, STEP_MS = 135;
+  const TEST = /[?&]test=1/.test(location.search);
+  const PRE_LOOK = { hat: 'hair', hatC: '#2b1d14', cloth: '#8d8fa3', skin: 'b' };   // the traveler before the birth lottery
+  const KEYDIR = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', w: 'up', s: 'down', a: 'left', d: 'right', W: 'up', S: 'down', A: 'left', D: 'right' };
+  const VEC = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
+  const BACK = { up: 'down', down: 'up', left: 'right', right: 'left' };
+  const $ = sel => document.querySelector(sel);
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const still = () => !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+
+  let H = null;     // the host: state, text helpers, and the doors back into the game rules
+  let W = null;     // the live place
+  let el = null;    // page pieces
+  let raf = 0, lastT = 0, touchSeen = false;
+
+  /* ---------- page shell (ui.js puts this in the stage) ---------- */
+  function shell(head) {
+    return `<div class="rpg" id="rpg">
+      <div class="rpg-head">${head}</div>
+      <div class="rpg-screen" id="rpg-screen" tabindex="0" role="application" aria-label="The place you are in. Walk with the arrow keys and talk with the space bar. Number keys pick an answer. Read mode gives the same game as a page of text.">
+        <canvas id="rpg-canvas" width="320" height="192"></canvas>
+        <div class="keys-hint" id="rpg-keys" aria-hidden="true" hidden></div>
+      </div>
+      <div class="rpg-side" id="rpg-side">
+        <div class="rpg-goal" id="rpg-goal"></div>
+        <div class="rpg-dlg" id="rpg-dlg" aria-live="polite"></div>
+        <nav class="rpg-menu" aria-label="Tools for this place">
+          <button type="button" class="tool" data-rpg="journal">Journal <kbd>J</kbd></button>
+          <button type="button" class="tool" data-rpg="bag">Bag <kbd>B</kbd></button>
+          <button type="button" class="tool" data-act="mode">Read mode</button>
+        </nav>
+      </div>
+      <div class="rpg-over" id="rpg-over" role="dialog" aria-label="Notes" hidden></div>
+    </div>`;
+  }
+
+  /* ---------- start and stop ---------- */
+  function mount(host) {
+    unmount();
+    H = host;
+    const S = H.state(), mapId = World.mapFor(WORLD, S.scene), m = WORLD.maps[mapId];
+    el = { root: $('#rpg'), screen: $('#rpg-screen'), canvas: $('#rpg-canvas'), side: $('#rpg-side'), goal: $('#rpg-goal'), dlg: $('#rpg-dlg'), over: $('#rpg-over') };
+    const ents = m.ents.map(e => Object.assign({ dir: e.face || 'down' }, e, World.size(WORLD, e), m.look.snow && e.kind === 'bld' ? { snow: true } : null));
+    W = {
+      mapId, m, sceneId: S.scene, grid: World.grid(WORLD, mapId), gates: World.gateTiles(WORLD, mapId), ents, byId: {},
+      p: { x: m.start.x, y: m.start.y, tx: m.start.x, ty: m.start.y, fx: m.start.x, fy: m.start.y, dir: m.start.dir || 'down', moving: false, prog: 0, step: 0 },
+      free: { x: m.start.x, y: m.start.y }, path: [], goal: null, keys: [], pad: null, dlg: null, over: null, t: 0, tap: null, pet: null,
+      local: m.ents.reduce((a, e) => a.concat((e.offers || []).filter(o => o.item).map(o => o.item)), []),
+      view: { cols: WORLD.cols, rows: WORLD.rows, z: 2 }, base: [Art.paintMap(WORLD, mapId, 0), Art.paintMap(WORLD, mapId, 1)],
+      touch: touchSeen || !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches), statics: [], looks: {}, prints: []
+    };
+    for (const e of ents) W.byId[e.id] = e;
+    // things that stand up, sorted back to front once (only the player moves)
+    for (let ty = 0; ty < WORLD.rows; ty++) for (let tx = 0; tx < WORLD.cols; tx++) if (m.rows[ty][tx] === 'T') W.statics.push({ key: (ty + 1) * T, tree: true, x: tx, y: ty });
+    for (const e of ents) if (e.kind !== 'gate') W.statics.push({ key: (e.y + e.h) * T, e });
+    W.statics.sort((a, b) => a.key - b.key);
+    document.addEventListener('keydown', onKey); document.addEventListener('keyup', onKeyUp);
+    window.addEventListener('resize', layout); window.addEventListener('blur', onBlur);
+    el.root.addEventListener('click', onClick); el.canvas.addEventListener('click', onTap);
+    el.root.addEventListener('pointerdown', onPad); el.root.addEventListener('pointerup', offPad); el.root.addEventListener('pointercancel', offPad);
+    showGoal(); showIdle(); layout(); petCheck();
+    Sfx.ambient(m.look.weather === 'snow' ? 'cold' : m.rows.some(r => r.indexOf('~') >= 0) ? 'water' : (m.look.base === 'sand' || m.look.night) ? 'wind' : null);
+    const h = World.heard(S, mapId);
+    showKeys();
+    if (!S.pre && !h._in) { h._in = 1; H.changed(); say(World.introFor(m, S.role).map(t => '>' + t), null, endDlg); }
+    lastT = performance.now(); raf = requestAnimationFrame(frame);
+    try { el.screen.focus({ preventScroll: true }); } catch (e) { /* focus is a convenience */ }
+  }
+  function unmount() {
+    if (!W) return;
+    cancelAnimationFrame(raf);
+    document.removeEventListener('keydown', onKey); document.removeEventListener('keyup', onKeyUp);
+    window.removeEventListener('resize', layout); window.removeEventListener('blur', onBlur);
+    if (H) H.wide(false);
+    Sfx.ambient(null);
+    W = null; el = null;
+  }
+
+  /* ---------- size: whole pixels only, as many tiles as fit ---------- */
+  function layout(ev) {
+    if (!W) return;
+    // phone browsers change height a little when their toolbars slide away; do not resize the picture for that
+    if (ev && W.touch && W.sized && W.sized.w === window.innerWidth && Math.abs(W.sized.h - window.innerHeight) < 110) return;
+    W.sized = { w: window.innerWidth, h: window.innerHeight };
+    const wide = window.innerWidth >= 900 && window.innerHeight >= 430;
+    el.root.classList.toggle('wide', wide); el.root.classList.toggle('touch', W.touch); H.wide(wide);
+    const bar = $('.bar'), barH = bar ? bar.getBoundingClientRect().height : 0;
+    const rootW = el.root.getBoundingClientRect().width;
+    let availW, availH;
+    if (wide) { el.side.style.minHeight = ''; availW = rootW - Math.min(320, rootW * .32) - 28; availH = window.innerHeight - barH - 40; }
+    else {
+      // the talk box takes the place of the goal and the tools while someone is speaking, so keep that much room
+      if (!W.dlg || !W.sideH) { el.side.classList.remove('talking'); el.side.style.minHeight = ''; W.sideH = Math.ceil(el.side.getBoundingClientRect().height); el.side.classList.toggle('talking', !!W.dlg); }
+      el.side.style.minHeight = W.sideH + 'px';
+      availW = rootW - 4; availH = window.innerHeight - barH - $('.rpg-head').getBoundingClientRect().height - W.sideH - 34;
+    }
+    let z = 2;
+    if (Math.floor(availW / (T * 4)) >= 18 && Math.floor(availH / (T * 4)) >= 11) z = 4;
+    else if (Math.floor(availW / (T * 3)) >= 13 && Math.floor(availH / (T * 3)) >= 8) z = 3;
+    const cols = clamp(Math.floor(availW / (T * z)), 8, WORLD.cols), rows = clamp(Math.floor(availH / (T * z)), 5, WORLD.rows);
+    W.view = { cols, rows, z };
+    el.canvas.width = cols * T; el.canvas.height = rows * T;
+    el.canvas.style.width = (cols * T * z) + 'px'; el.canvas.style.height = (rows * T * z) + 'px';
+    W.ctx = el.canvas.getContext('2d'); W.ctx.imageSmoothingEnabled = false; W.dark = null;
+    draw();
+  }
+  function camera(v) {
+    const vw = v.cols * T, vh = v.rows * T;
+    return { x: clamp(Math.round(W.p.fx * T + 8 - vw / 2), 0, WORLD.cols * T - vw), y: clamp(Math.round(W.p.fy * T + 8 - vh / 2), 0, WORLD.rows * T - vh) };
+  }
+
+  /* ---------- the loop ---------- */
+  function frame(now) {
+    if (!W) return;
+    raf = requestAnimationFrame(frame);
+    const dt = Math.min(60, now - lastT); lastT = now; W.t += dt;
+    update(dt);
+    // full speed while something moves; about 15 pictures a second while the place is still
+    const lively = W.p.moving || W.path.length || W.keys.length || W.pad || (W.bump && W.t - W.bump.t < 200) || (W.pop && W.t - W.pop.t < 600) || (W.tap && W.t - W.tap.t < 460);
+    if (lively || now - (W.drawn || 0) >= 66) { W.drawn = now; draw(); }
+  }
+  const busy = () => !!(W.dlg || W.over || H.blocked());
+  function update(dt) {
+    const p = W.p;
+    if (p.moving) {
+      p.prog += dt / STEP_MS;
+      if (p.prog < 1) {
+        p.fx = p.x + (p.tx - p.x) * p.prog; p.fy = p.y + (p.ty - p.y) * p.prog;
+        if (W.pet) { W.pet.fx = W.pet.x + (W.pet.tx - W.pet.x) * p.prog; W.pet.fy = W.pet.y + (W.pet.ty - W.pet.y) * p.prog; }
+        return;
+      }
+      const from = W.gates[p.x + ',' + p.y];
+      W.carry = Math.min(.5, p.prog - 1);            // time left over goes into the next step, so walking stays even
+      p.x = p.tx; p.y = p.ty; p.fx = p.x; p.fy = p.y; p.moving = false; p.prog = 0; p.step++;
+      if (W.pet) { W.pet.x = W.pet.tx; W.pet.y = W.pet.ty; W.pet.fx = W.pet.x; W.pet.fy = W.pet.y; }
+      const gid = W.gates[p.x + ',' + p.y];
+      if (!gid) W.free = { x: p.x, y: p.y };
+      showAct();
+      if (gid && !from) { openGate(W.byId[gid]); return; }
+    }
+    if (busy()) { W.carry = 0; return; }
+    if (W.path.length) {
+      const [nx, ny] = W.path[0];
+      if (W.grid[ny][nx]) { W.path = []; W.goal = null; } else { W.path.shift(); step(nx, ny); }
+    } else if (W.goal) {
+      const g = W.goal; W.goal = null; p.dir = g.face; showAct(); interact(g.ent);
+    } else {
+      // a key tapped during a step is remembered, so quick turns are not lost
+      let d = W.pad || W.keys[W.keys.length - 1];
+      if (!d && W.tapDir && W.t - W.tapDir.t < 260) d = W.tapDir.d;
+      const fresh = W.fresh; W.tapDir = null; W.fresh = false;
+      if (d) {
+        const nx = p.x + VEC[d][0], ny = p.y + VEC[d][1]; if (p.dir !== d) { p.dir = d; showAct(); }
+        if (nx >= 0 && ny >= 0 && nx < WORLD.cols && ny < WORLD.rows && !W.grid[ny][nx]) step(nx, ny);
+        else if (fresh) { W.bump = { d, t: W.t }; Sfx.play('bump'); W.bumps = (W.bumps || 0) + 1; if (W.bumps === 8) curiosity('wall', null); }
+      }
+    }
+  }
+  function step(nx, ny) {
+    const p = W.p;
+    p.dir = nx < p.x ? 'left' : nx > p.x ? 'right' : ny < p.y ? 'up' : 'down';
+    if (W.pet) { W.pet.tx = p.x; W.pet.ty = p.y; if (p.x !== W.pet.x) W.pet.flip = p.x > W.pet.x; }
+    p.tx = nx; p.ty = ny; p.moving = true; p.prog = W.carry || 0; W.carry = 0; W.bumps = 0; const gr = groundOf(nx, ny); Sfx.step(gr);
+    if (gr === 'sand' || gr === 'snow') { W.prints.push({ x: p.x, y: p.y, dir: p.dir, t: W.t, k: W.prints.length % 2, gr }); if (W.prints.length > 40) W.prints.shift(); }
+  }
+  /* what the feet land on, for the sound of a step */
+  function groundOf(x, y) { const ch = W.m.rows[y][x], L = W.m.look; return ch === '=' ? 'wood' : (ch === ',' || ch === '+') ? (L.path === 'stone' ? 'stone' : 'dirt') : L.base === 'plaza' ? 'stone' : L.base; }
+  /* does the player lead an animal here? */
+  function petCheck() {
+    const S = H.state(), item = W.local.find(i => WORLD.follows[i] && World.has(S, i)), p = W.p;
+    if (!item) { W.pet = null; return; }
+    if (!W.pet || W.pet.item !== item) W.pet = { item, sprite: WORLD.follows[item], x: p.x, y: p.y, tx: p.x, ty: p.y, fx: p.x, fy: p.y, flip: false };
+  }
+  function entAt(x, y) { const e = World.entAt(WORLD, W.mapId, x, y); return e ? W.byId[e.id] : null; }
+  function facing() {
+    const p = W.p, e = entAt(p.x + VEC[p.dir][0], p.y + VEC[p.dir][1]);
+    if (e && e.kind !== 'gate' && World.talks(e)) return e;
+    const gid = W.gates[p.x + ',' + p.y];
+    return gid ? W.byId[gid] : null;
+  }
+  const lower = name => /^(A|An|The|Your) /.test(name) ? name[0].toLowerCase() + name.slice(1) : name;
+  function actLabel(e) {
+    if (!e) return 'Talk';
+    if (e.kind === 'gate') return 'Go this way';
+    if (e.kind === 'source') return 'Read the real source';
+    return (e.kind === 'npc' ? 'Talk to ' : 'Look at ') + lower(e.name);
+  }
+
+  /* ---------- drawing ---------- */
+  const TINT = { warm: 'rgba(255,196,120,.07)', gold: 'rgba(255,214,120,.09)', cold: 'rgba(110,150,255,.09)' };
+  function shadow(c, cx, by, w) { c.fillStyle = 'rgba(0,0,0,.24)'; c.fillRect(cx - (w >> 1) + 1, by - 3, w - 2, 1); c.fillRect(cx - (w >> 1), by - 2, w, 2); c.fillRect(cx - (w >> 1) + 1, by, w - 2, 1); }
+  function chevrons(c, px, py, dir, a) {
+    c.fillStyle = `rgba(255,159,28,${a})`;
+    for (const k of [4, 9]) for (let i = 0; i < 4; i++) {
+      if (dir === 'left') { c.fillRect(px + k + i, py + 7 - i, 2, 1); c.fillRect(px + k + i, py + 8 + i, 2, 1); }
+      else if (dir === 'right') { c.fillRect(px + 14 - k - i, py + 7 - i, 2, 1); c.fillRect(px + 14 - k - i, py + 8 + i, 2, 1); }
+      else if (dir === 'up') { c.fillRect(px + 7 - i, py + k + i, 1, 2); c.fillRect(px + 8 + i, py + k + i, 1, 2); }
+      else { c.fillRect(px + 7 - i, py + 14 - k - i, 1, 2); c.fillRect(px + 8 + i, py + 14 - k - i, 1, 2); }
+    }
+  }
+  function gateDir(e) { return e.x === 0 ? 'left' : e.x + e.w === WORLD.cols ? 'right' : e.y === 0 ? 'up' : e.y + e.h === WORLD.rows ? 'down' : null; }
+  function drawGate(c, e, t) {
+    const a = still() ? .85 : .55 + .35 * Math.sin(t / 300), dir = gateDir(e);
+    if (dir) { for (const [x, y] of World.tiles(WORLD, e)) chevrons(c, x * T, y * T, dir, a); return; }
+    c.fillStyle = `rgba(255,159,28,${a})`;
+    const x0 = e.x * T, y0 = e.y * T, w = e.w * T, h = e.h * T;
+    for (let i = 0; i < w; i += 4) { c.fillRect(x0 + i, y0, 2, 1); c.fillRect(x0 + i + 1, y0 + h - 1, 2, 1); }
+    for (let i = 0; i < h; i += 4) { c.fillRect(x0, y0 + i, 1, 2); c.fillRect(x0 + w - 1, y0 + i + 1, 1, 2); }
+    chevrons(c, x0 + (w >> 1) - 8, y0 + (h >> 1) - 8, 'down', a);
+  }
+  function render(c, v, cam) {
+    const t = W.t, S = H.state(), p = W.p, calm = still(), h = World.heard(S, W.mapId);
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.drawImage(W.base[calm ? 0 : (t / 600 | 0) % 2], -cam.x, -cam.y);
+    c.translate(-cam.x, -cam.y);
+    const night = !!W.m.look.night;
+    if (!night) for (const e of W.ents) if (e.kind === 'gate') drawGate(c, e, t);
+    if (W.tap && t - W.tap.t < 450) { const k = (t - W.tap.t) / 450, s = 3 + k * 5; c.strokeStyle = `rgba(25,227,255,${1 - k})`; c.lineWidth = 1; c.strokeRect(Math.round(W.tap.x * T + 8 - s) + .5, Math.round(W.tap.y * T + 8 - s) + .5, Math.round(s * 2), Math.round(s * 2)); }
+    // footprints in sand and snow fade after a few seconds; a puff of dust or snow rises as a foot lands
+    if (!calm) for (const f of W.prints) {
+      const age = t - f.t; if (age > 7000) continue;
+      const a = .32 * (1 - age / 7000), side = (f.dir === 'up' || f.dir === 'down'), ox = side ? (f.k ? 5 : 9) : 7, oy = side ? 8 : (f.k ? 10 : 13);
+      c.fillStyle = f.gr === 'snow' ? `rgba(120,140,175,${a})` : `rgba(120,85,40,${a})`; c.fillRect(f.x * T + ox, f.y * T + oy, side ? 2 : 3, side ? 3 : 2);
+      if (age < 320) { const k = age / 320; c.fillStyle = f.gr === 'snow' ? `rgba(255,255,255,${.7 * (1 - k)})` : `rgba(235,210,160,${.7 * (1 - k)})`; for (let i = 0; i < 3; i++) c.fillRect(Math.round(f.x * T + 4 + i * 4 + (i - 1) * k * 4), Math.round(f.y * T + 13 - k * 5 - (i % 2)), 2, 1); }
+    }
+    // everything that stands, back to front, with the player slotted in by the feet
+    const ppx = Math.round(p.fx * T), ppy = Math.round(p.fy * T);
+    const bk = W.bump && t - W.bump.t < 110 ? 2 : 0, bx = bk ? bk * VEC[W.bump.d][0] : 0, by = bk ? bk * VEC[W.bump.d][1] : 0;
+    const hero = () => {
+      shadow(c, ppx + 8, ppy + 15, 10);
+      // a thin ring on the ground shows which person is you
+      c.fillStyle = 'rgba(25,227,255,.8)'; c.fillRect(ppx + 4, ppy + 12, 8, 1); c.fillRect(ppx + 4, ppy + 17, 8, 1); c.fillRect(ppx + 2, ppy + 13, 2, 1); c.fillRect(ppx + 12, ppy + 13, 2, 1); c.fillRect(ppx + 1, ppy + 14, 1, 2); c.fillRect(ppx + 14, ppy + 14, 1, 2); c.fillRect(ppx + 2, ppy + 16, 2, 1); c.fillRect(ppx + 12, ppy + 16, 2, 1);
+      const fr = p.moving ? (((p.step + (p.prog > .5 ? 1 : 0)) % 2) ? 2 : 1) : 0;
+      const im = Art.person(S.pre ? PRE_LOOK : WORLD.heroes[S.role], p.dir, fr, false);
+      c.drawImage(im, ppx - 1 + bx, ppy + T + 1 - im.height + by);
+    };
+    const movers = [{ key: p.fy * T + T + .5, draw: hero }];
+    if (W.pet && (W.pet.fx !== p.fx || W.pet.fy !== p.fy)) {
+      const q = W.pet, img = Art.sprite(q.sprite, q.flip, 0), bob = p.moving && !calm ? Math.round(Math.sin(t / 70)) : 0;
+      movers.push({ key: q.fy * T + T + .4, draw: () => { const x = Math.round(q.fx * T + 8 - img.width / 2), y = Math.round(q.fy * T + T - img.height + 1); shadow(c, x + (img.width >> 1), y + img.height - 2, 22); c.drawImage(img, x, y + bob); } });
+      movers.sort((a, b) => a.key - b.key);
+    }
+    for (const s of W.statics) {
+      while (movers.length && movers[0].key < s.key) movers.shift().draw();
+      if (s.tree) { const im = Art.tree(W.m.look.tree, W.m.look.snow), behind = Math.abs(p.fx - s.x) < .8 && p.fy < s.y && p.fy > s.y - 1.7; if (behind) c.globalAlpha = .45; c.drawImage(im, s.x * T + 8 - (im.width >> 1), (s.y + 1) * T + 1 - im.height); c.globalAlpha = 1; continue; }
+      const e = s.e;
+      if (e.kind === 'bld') { const b = Art.building(e), behind = b.ov > 12 && p.fx > e.x - .8 && p.fx < e.x + e.w - .2 && p.fy < e.y && p.fy > e.y - b.ov / T - .4; if (behind) c.globalAlpha = .5; c.drawImage(b.c, e.x * T - 1 + (b.dx || 0), e.y * T - b.ov - 1); c.globalAlpha = 1; }
+      else if (e.kind === 'npc') {
+        shadow(c, e.x * T + 8, e.y * T + 15, 10);
+        const blink = !calm && ((t + e.x * 977 + e.y * 613) % 4100) < 130;
+        const im = Art.person(WORLD.cast[e.look], e.dir, 0, blink);
+        c.drawImage(im, e.x * T - 1, e.y * T + T + 1 - im.height + (!calm && ((t + e.x * 733 + e.y * 389) % 2600) < 420 ? 1 : 0));
+      } else if (e.kind === 'source') {
+        const bob = calm ? 0 : Math.round(Math.sin(t / 420 + e.x) * 1.5), read = !!World.links(S, W.mapId)[e.id];
+        shadow(c, e.x * T + 8, e.y * T + 15, 8);
+        if (!read && !calm) { c.fillStyle = `rgba(255,255,255,${.1 + .1 * Math.sin(t / 260)})`; c.fillRect(e.x * T - 1, e.y * T - 5 + bob, 18, 18); }
+        c.drawImage(Art.diamond(read), e.x * T, e.y * T - 4 + bob);
+      } else {
+        const img = Art.sprite(e.sprite, e.flip, e.sprite === 'firepit' && !calm ? (t / 220 | 0) % 2 : 0);
+        if (e.kind === 'animal' && e.sprite !== 'huddle') shadow(c, e.x * T + e.w * 8, (e.y + e.h) * T - 1, e.w * 12);
+        c.drawImage(img, e.x * T + ((e.w * T - img.width) >> 1), (e.y + e.h) * T - img.height + 1);
+      }
+    }
+    while (movers.length) movers.shift().draw();
+    if (night) {
+      const d = W.dark && W.dark.width === v.cols * T && W.dark.height === v.rows * T ? W.dark : (W.dark = Art.mk(v.cols * T, v.rows * T)), x = d.getContext('2d');
+      x.globalCompositeOperation = 'source-over'; x.fillStyle = '#273470'; x.fillRect(0, 0, d.width, d.height);
+      x.globalCompositeOperation = 'destination-out';
+      const hole = (cx, cy, r, k) => { const g = x.createRadialGradient(cx, cy, r * .2, cx, cy, r); g.addColorStop(0, `rgba(0,0,0,${k})`); g.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = g; x.fillRect(cx - r, cy - r, r * 2, r * 2); };
+      hole(ppx + 8 - cam.x, ppy + 6 - cam.y, 46, .92);
+      for (const e of W.ents) if (e.kind !== 'gate' && World.talks(e)) hole((e.x + e.w / 2) * T - cam.x, e.y * T + 6 - cam.y, e.kind === 'source' ? 16 : 20, e.kind === 'source' ? .7 : .5);
+      for (const e of W.ents) if (e.fx === 'bells') hole(6 - cam.x, (e.y + e.h / 2) * T - cam.y, 30, .6);
+      c.setTransform(1, 0, 0, 1, 0, 0); c.globalCompositeOperation = 'multiply'; c.drawImage(d, 0, 0); c.globalCompositeOperation = 'source-over'; c.translate(-cam.x, -cam.y);
+      for (const e of W.ents) {
+        if (e.kind !== 'gate') continue;
+        drawGate(c, e, t);
+        const cy = (e.y + e.h / 2) * T;
+        if (e.fx === 'bells') { for (let i = 0; i < 3; i++) { const sw = calm ? 0 : Math.round(Math.sin(t / 240 + i * 2) * 1.5); c.drawImage(Art.bell(), 18 + i * 9 + sw, cy - 14 + (i % 2) * 7); } }
+        if (e.fx === 'voice') { const a = calm ? .9 : .55 + .45 * Math.sin(t / 380); c.globalAlpha = a; c.drawImage(Art.bubble(), e.x * T - 24, cy - 16); c.drawImage(Art.bubble(), e.x * T - 14, cy + 4); c.globalAlpha = 1; }
+      }
+    }
+    // smoke rises from fires and chimneys
+    if (!calm) for (const e of W.ents) {
+      const fire = e.sprite === 'firepit', chim = e.type === 'wood' || e.type === 'hut'; if (!fire && !chim) continue;
+      const bx = fire ? e.x * T + 8 : e.x * T + (e.type === 'hut' ? 10 : e.w * T - 12), by = fire ? (e.y + 1) * T - 14 : e.y * T - (e.type === 'hut' ? 12 : 8);
+      for (let i = 0; i < 4; i++) { const ph = ((t / 1800) + i / 4) % 1, x = bx + Math.sin(ph * 6 + i) * 3 + ph * 6, y = by - ph * 22; c.fillStyle = `rgba(220,220,230,${.45 * (1 - ph)})`; const r = 1 + Math.round(ph * 2); c.fillRect(Math.round(x), Math.round(y), r, r); }
+    }
+    // now and then a few birds cross the sky. None fly in the high Pamir, where Marco Polo said he saw no birds.
+    if (!calm && !night && W.mapId !== 'p1' && !W.m.look.weather) {
+      const cyc = 26000, ph = (t + W.mapId.length * 7777) % cyc;
+      if (ph < 9000) {
+        const k = ph / 9000, x0 = -20 + k * (WORLD.cols * T + 40), y0 = 20 + Math.sin(k * 3) * 10 + (W.mapId.charCodeAt(1) % 4) * 14;
+        c.fillStyle = 'rgba(40,30,50,.75)';
+        for (let i = 0; i < 4; i++) { const bx = Math.round(x0 - i * 9 - (i % 2) * 3), by = Math.round(y0 + (i % 2) * 5 + i * 2), up = ((t / 160 + i) | 0) % 2; c.fillRect(bx, by, 1, 1); c.fillRect(bx - 2, by - up, 2, 1); c.fillRect(bx + 1, by - up, 2, 1); }
+      }
+    }
+    const look = W.m.look;
+    if (!night && (look.light || look.weather)) {
+      const vw2 = v.cols * T, vh2 = v.rows * T;
+      c.setTransform(1, 0, 0, 1, 0, 0);
+      if (TINT[look.light]) { c.fillStyle = TINT[look.light]; c.fillRect(0, 0, vw2, vh2); }
+      if (look.weather === 'snow') {                                // each flake is placed by the clock, so nothing has to be remembered
+        const tt = calm ? 0 : t;
+        for (let i = 0; i < 44; i++) {
+          const fall = 8 + (i % 5) * 3.5, fx2 = (i * 53.7 + Math.sin(tt / 1100 + i * 1.7) * 7 + tt * .003 * (1 + i % 3)) % vw2, fy2 = (i * 37.3 + tt * fall / 1000) % vh2, bigF = i % 4 === 0;
+          c.fillStyle = i % 3 ? 'rgba(255,255,255,.92)' : 'rgba(214,228,246,.85)'; c.fillRect(Math.round(fx2), Math.round(fy2), bigF ? 2 : 1, bigF ? 2 : 1);
+        }
+      }
+      c.translate(-cam.x, -cam.y);
+    }
+    // marks that float over the picture: "still to hear" bubbles, and an arrow over the player at the start
+    const st = World.stamps(S, W.mapId), got = S.cards || [];
+    for (const e of W.ents) {
+      const cx = e.x * T + e.w * 8, top = e.kind === 'npc' ? e.y * T - (WORLD.cast[e.look] && WORLD.cast[e.look].small ? 19 : 23) : e.y * T - 12, bob = calm ? 0 : Math.round(Math.sin(t / 300 + e.x * 2) * 1.2);
+      if (e.claim) {
+        if (S.pre) continue;
+        if (!st[e.id]) c.drawImage(Art.bubble(), cx - 5, top + bob);
+        else { const k = W.pop && W.pop.id === e.id ? Math.min(1, (t - W.pop.t) / 260) : 1; sealMark(c, cx - 4, Math.round(top + 2 - (1 - k) * 6), !!st[e.id].t); }
+      } else if (((e.card && !got.includes(e.card)) || (e.sight && !h['_s' + e.sight])) && !S.pre) sparkle(c, cx + (e.kind === 'bld' ? 0 : 3), (e.kind === 'bld' ? e.y * T + 2 : top + 3) + bob, t, calm);
+      if (S.pre && e.lottery) { const b2 = calm ? 0 : Math.round(Math.sin(t / 160) * 2); c.fillStyle = '#ff9f1c'; c.fillRect(cx - 3, top - 6 + b2, 6, 4); c.fillRect(cx - 5, top - 2 + b2, 10, 2); c.fillRect(cx - 3, top + b2, 6, 2); c.fillRect(cx - 1, top + 2 + b2, 2, 2); }
+    }
+    if (t < 4200 && !calm) { const bob = Math.round(Math.sin(t / 180) * 1.5); c.fillStyle = '#19e3ff'; c.fillRect(ppx + 5, ppy - 19 + bob, 6, 1); c.fillRect(ppx + 6, ppy - 18 + bob, 4, 1); c.fillRect(ppx + 7, ppy - 17 + bob, 2, 1); }
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    // a way out that is off the picture gets a mark at the edge that points to it
+    const vw = v.cols * T, vh = v.rows * T, pulse = calm ? .9 : .6 + .35 * Math.sin(t / 300);
+    for (const e of W.ents) {
+      if (e.kind !== 'gate') continue;
+      const gx = (e.x + e.w / 2) * T - cam.x, gy = (e.y + e.h / 2) * T - cam.y;
+      if (gx > 2 && gx < vw - 2 && gy > 2 && gy < vh - 2) continue;
+      const ex = Math.round(clamp(gx, 8, vw - 8)), ey = Math.round(clamp(gy, 8, vh - 8)), dir = gx <= 2 ? 'left' : gx >= vw - 2 ? 'right' : gy <= 2 ? 'up' : 'down';
+      chevrons(c, ex - 8, ey - 8, dir, pulse);
+      const sway = calm ? 0 : Math.round(Math.sin(t / 240) * 1.5);
+      if (e.fx === 'bells') { c.drawImage(Art.bell(), dir === 'left' ? ex + 9 : ex - 18, ey - 9 + sway); c.drawImage(Art.bell(), dir === 'left' ? ex + 19 : ex - 28, ey - 1 - sway); }
+      if (e.fx === 'voice') { c.globalAlpha = pulse; c.drawImage(Art.bubble(), dir === 'right' ? ex - 21 : ex + 9, ey - 6); c.globalAlpha = 1; }
+    }
+  }
+  function draw() { if (W && W.ctx) render(W.ctx, W.view, camera(W.view)); }
+
+  /* ---------- the panel under the picture ---------- */
+  /* a stamp over a judged source: a check for trust, a question mark for doubt (two shapes, so color is never the only cue) */
+  const GLYPH = { yes: ['.....', '....#', '...#.', '#.#..', '.#...'], no: ['.###.', '#...#', '..##.', '..#..', '.....', '..#..'] };
+  function sealMark(c, x, y, trust) {
+    c.fillStyle = '#0a0a12'; c.fillRect(x + 1, y, 7, 10); c.fillRect(x, y + 1, 9, 8);
+    c.fillStyle = trust ? '#39ff88' : '#ff9f1c'; c.fillRect(x + 1, y + 1, 7, 8);
+    c.fillStyle = '#0a0a12'; const g = trust ? GLYPH.yes : GLYPH.no;
+    g.forEach((row, j) => { for (let i = 0; i < 5; i++) if (row[i] === '#') c.fillRect(x + 2 + i, y + 2 + j, 1, 1); });
+  }
+  function sparkle(c, x, y, t, calm) {
+    const big = calm || ((t / 380) | 0) % 2 === 0;
+    c.fillStyle = '#0a0a12'; c.fillRect(x - 1, y - 3, 3, 7); c.fillRect(x - 3, y - 1, 7, 3);
+    c.fillStyle = '#ffe14d'; c.fillRect(x, y - 2, 1, 5); c.fillRect(x - 2, y, 5, 1);
+    if (big) { c.fillStyle = '#fff'; c.fillRect(x, y, 1, 1); }
+  }
+  function showGoal() {
+    const S = H.state(), pr = World.progress(WORLD, S, W.mapId), rdy = World.ready(WORLD, S, W.mapId);
+    const carry = World.held(S).filter(i => W.local.includes(i)).map(i => esc(WORLD.items[i].name));
+    const step = (done, html) => `<li class="${done ? 'done' : ''}"><span class="tick" aria-hidden="true"></span><span data-say>${html}</span></li>`;
+    let steps = '';
+    if (S.pre) steps = step(false, 'Talk to the pass clerk.');
+    else {
+      if (pr.st[1]) steps += step(pr.st[0] === pr.st[1], `Ask and stamp each source. <b>${pr.st[0]} of ${pr.st[1]}</b>`);
+      if (pr.ln[1]) steps += step(pr.ln[0] === pr.ln[1], `Match each real source. <b>${pr.ln[0]} of ${pr.ln[1]}</b>`);
+      steps += step(false, H.fmt(W.m.goal));
+    }
+    el.goal.innerHTML = `<p class="label">Goal</p><ol class="steps${rdy && !S.pre ? ' ready' : ''}">${steps}</ol>${carry.length ? `<p class="carry">You carry: <b>${carry.join(', ')}</b></p>` : ''}${W.touch ? '' : '<p class="carry">Lost? Press <kbd>G</kbd> to walk to your next step.</p>'}`;
+  }
+  /* the controls, as pictures of keys on the picture itself, until the first source is stamped */
+  function showKeys() {
+    const S = H.state(), k = $('#rpg-keys'); if (!k) return;
+    const on = !!S.pre || (W.mapId === STORY.start && !S.tut);
+    k.hidden = !on; if (!on) return;
+    const tri = d => `<kbd class="kc ${d}"><svg viewBox="0 0 10 10"><path d="M5 1.5 9 8.5H1z"/></svg></kbd>`;
+    k.innerHTML = W.touch ? `<span class="kc-lab">Tap to walk. Tap a person to talk.</span>`
+      : `<span class="kc-pad">${tri('up')}<span class="kc-row">${tri('left')}${tri('down')}${tri('right')}</span></span><span class="kc-lab">Walk</span><kbd class="kc wide">Space</kbd><span class="kc-lab">Talk</span><kbd class="kc">G</kbd><span class="kc-lab">Go to next step</span>`;
+  }
+  function showIdle() {
+    const hint = '';
+    const pad = W.touch ? `<div class="pad"><button type="button" class="pu" data-dir="up" aria-label="Walk up"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M5 1.5 9 8.5H1z"/></svg></button><button type="button" class="pl" data-dir="left" aria-label="Walk left"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M5 1.5 9 8.5H1z"/></svg></button><button type="button" class="pr" data-dir="right" aria-label="Walk right"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M5 1.5 9 8.5H1z"/></svg></button><button type="button" class="pd" data-dir="down" aria-label="Walk down"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M5 1.5 9 8.5H1z"/></svg></button></div>` : '';
+    el.dlg.innerHTML = `<div class="idle">${pad}<div class="idle-main"><p class="hint-line">${hint}</p><button type="button" class="btn act" id="rpg-act" data-rpg="act" disabled>Talk</button></div></div>`;
+    showAct();
+  }
+  function showAct() {
+    if (!W || W.dlg) return;
+    const b = $('#rpg-act'); if (!b) return;
+    const e = facing(); b.disabled = !e; b.textContent = actLabel(e);
+  }
+  /* the first two times a glossary word comes up in talk, its meaning shows under the line */
+  function glossFor(raw) {
+    const S = H.state(), out = []; if (!S.gl) S.gl = {};
+    raw.replace(/\[\[v\|([^\]|]+)(?:\|([^\]]+))?\]\]/g, (m, shown, key) => { const k = (key || shown).toLowerCase(), g = STORY.glossary[k]; if (g && (S.gl[k] || 0) < 2 && !out.some(x => x.k === k)) out.push({ k, g }); return m; });
+    for (const x of out) S.gl[x.k] = (S.gl[x.k] || 0) + 1;
+    return out;
+  }
+  function showDlg() {
+    const d = W.dlg;
+    H.quiet(); el.side.classList.toggle('talking', !!d);
+    el.root.classList.toggle('menu', !!d && d.mode === 'ask' && d.opts.length > 2);   // a long menu gets more room
+    if (!d) { showIdle(); return; }
+    if (d.mode === 'say') {
+      const raw = d.lines[d.i], kind = raw[0] === '>' ? 'tell' : raw[0] === '#' ? 'sys' : 'talk', text = kind === 'talk' ? raw : raw.slice(1);
+      const who = kind === 'talk' && d.ent ? d.ent : null, last = d.i === d.lines.length - 1;
+      if (!d.gl) d.gl = {};
+      if (!d.gl[d.i]) { d.gl[d.i] = glossFor(text); if (kind === 'talk' && d.ent && d.ent.kind === 'npc') Sfx.voice(d.ent.look, WORLD.cast[d.ent.look], text.split(/\s+/).length); else Sfx.play('talk'); }
+      el.dlg.innerHTML = `<div class="dlg ${kind}"${who && who.kind === 'npc' ? ` data-voice="${esc(who.look)}"` : ''}>${who ? `<p class="dlg-name">${who.kind === 'npc' ? '<canvas class="dlg-face" width="18" height="18" aria-hidden="true"></canvas>' : ''}<span data-say>${esc(who.name)}</span></p>` : ''}
+        <p class="dlg-text" data-say>${H.fmt(text)}</p>
+        ${d.gl[d.i].map(x => `<p class="gloss-line"><b>${esc(x.g.term)}</b>: ${esc(x.g.def)} <span class="langs"><span lang="es">${esc(x.g.es)}</span> · <span lang="vi">${esc(x.g.vi)}</span></span></p>`).join('')}
+        ${last && d.chips ? `<div class="chips">${d.chips}</div>` : ''}
+        <div class="dlg-foot"><span class="dlg-count">${d.ent && kind !== 'sys' ? 'Made for this game' : ''}</span><button type="button" class="btn dlg-next" data-rpg="next">Next</button></div></div>`;
+      const face = el.dlg.querySelector('.dlg-face');
+      if (face && who) { const fx = face.getContext('2d'); fx.imageSmoothingEnabled = false; fx.drawImage(Art.portrait(WORLD.cast[who.look]), 0, 0); }
+    } else {
+      el.dlg.innerHTML = `<div class="dlg ask">${d.head ? `<p class="dlg-name"><span data-say>${esc(d.head)}</span></p>` : ''}<p class="dlg-text" data-say>${H.fmt(d.ask)}</p>
+        <div class="dlg-opts">${d.opts.map((o, i) => `<button type="button" class="${o.quiet ? 'btn quiet' : 'choice nb'}${o.done ? ' done' : ''}" data-rpg="opt" data-i="${i}"><span class="num" aria-hidden="true">${i + 1}</span><span data-say>${H.fmt(o.label, true)}</span></button>`).join('')}</div>
+        ${d.foot ? `<p class="dlg-hint" data-say>${esc(d.foot)}</p>` : ''}${!d.focus && !W.touch ? `<p class="dlg-hint">Press a number key to choose.</p>` : ''}</div>`;
+      if (d.focus) { const b = el.dlg.querySelector('[data-rpg="opt"]:not(.done)'); if (b) try { b.focus({ preventScroll: true }); } catch (e) { /* fine */ } }
+    }
+    H.spoke();
+  }
+  function say(lines, ent, done, chips) {
+    lines = (lines || []).filter(Boolean);
+    if (!lines.length) { if (done) done(); return; }
+    W.path = []; W.goal = null;
+    W.dlg = { mode: 'say', lines, i: 0, ent, done, chips, since: performance.now() }; showDlg();
+  }
+  function ask(text, opts, more) { W.path = []; W.goal = null; W.dlg = Object.assign({ mode: 'ask', ask: text, opts, since: performance.now() }, more || {}); showDlg(); }
+  function next() {
+    const d = W && W.dlg; if (!d || d.mode !== 'say') return;
+    const now = performance.now(); if (now - d.since < 180) return;
+    d.since = now;
+    if (d.i < d.lines.length - 1) { d.i++; showDlg(); return; }
+    const done = d.done; W.dlg = null;
+    if (done) done(); else endDlg();
+    if (W && !W.dlg) showDlg();
+  }
+  function endDlg() { if (!W) return; W.dlg = null; showDlg(); try { el.screen.focus({ preventScroll: true }); } catch (e) { /* fine */ } }
+  function pick(i) {
+    const d = W && W.dlg; if (!d || d.mode !== 'ask' || performance.now() - d.since < 250) return;
+    const o = d.opts[i]; if (o) o.run();
+  }
+
+  /* ---------- talking, judging, taking, leaving ---------- */
+  const stampText = (e, s) => (s.t ? 'Trust. ' : 'Doubt. ') + (s.t ? WORLD.judge.yes : WORLD.judge.no)[s.r];
+  function afterJudge() {
+    const S = H.state(), h = World.heard(S, W.mapId);
+    showGoal(); showKeys();
+    if (World.ready(WORLD, S, W.mapId) && !h._ok) { h._ok = 1; H.changed(); say(['#' + WORLD.readyLine], null, endDlg); } else endDlg();
+  }
+  /* a curiosity: a small hidden find. Four are real objects of the time, and one is a joke. */
+  const EGGS = 5;
+  function curiosity(id, e) {
+    const S = H.state(); S.eggs = S.eggs || [];
+    if (S.eggs.includes(id)) return;
+    S.eggs.push(id); H.changed(); Sfx.play('pick');
+    const line = e ? e.egg : '>You walk into the wall again, and the wall wins again. A camel driver laughs so hard that he has to sit down.';
+    say([line, `#Curiosity found: ${S.eggs.length} of ${EGGS}. Look in your journal to see them all.`], e, endDlg);
+  }
+  const SOUND_OF = { camel: 'camel', huddle: 'camel', horse: 'horse', yak: 'yak', donkey: 'donkey', argali: 'sheep', well: 'water', firepit: 'fire', ship: 'creak', boat: 'creak', wagon: 'creak', cart: 'creak' };
+  function interact(e) {
+    const S = H.state();
+    if (e.kind === 'npc') e.dir = BACK[W.p.dir];
+    if (S.pre) { if (e.lottery) { W.path = []; W.goal = null; return H.lottery(); } return say(['#' + WORLD.pre], null, endDlg); }
+    if (e.kind === 'source') return readSource(e);
+    if (e.claim) return meet(e);
+    if (e.recall) {
+      const k = Object.keys(e.recall).find(k => { const [sc, c] = k.split('.'); return (S.picks || {})[sc] === c; }), h = World.heard(S, W.mapId);
+      if (k && !h['_r' + e.id]) { h['_r' + e.id] = 1; H.changed(); return say([e.recall[k]], e, () => interact(e)); }
+    }
+    if (e.sight) return showSight(e);
+    if (e.kind !== 'npc') Sfx.play(SOUND_OF[e.sprite] || SOUND_OF[e.type] || 'look');
+    if (e.egg && !(H.state().eggs || []).includes(e.id)) return curiosity(e.id, e);
+    if (e.see) { const n = (W.looks[e.id] = (W.looks[e.id] || 0) + 1); return say([e.see[(n - 1) % e.see.length]], e, endDlg); }
+    const after = () => (e.card ? showCard(e, () => offer(e)) : offer(e));
+    const lines = World.linesFor(e, S.role);
+    if (lines.length) say(lines, e, () => { World.heard(S, W.mapId)[e.id] = 1; after(); }); else after();
+  }
+  /* a source with a claim: hear it, ask questions, then stamp it */
+  function meet(e) {
+    const S = H.state(), a = World.asked(S, W.mapId, e.id), first = !a._met;
+    a._met = 1; H.changed();
+    say((first ? World.helloFor(e, S.role) : []).concat([e.claim]), e, () => menu(e));
+  }
+  function menu(e) {
+    const S = H.state(), a = World.asked(S, W.mapId, e.id), st = World.stamps(S, W.mapId)[e.id], J = WORLD.judge;
+    const qs = Object.keys(e.asks), n = qs.filter(q => a[q]).length;
+    const opts = qs.map(q => ({ label: J.q[q], done: !!a[q], run: () => { a[q] = 1; H.changed(); Sfx.play('ask'); say([e.asks[q]], e, () => menu(e)); } }));
+    opts.push({ label: st ? 'Change my stamp.' : 'Stamp this source.', done: !!st, run: () => (n ? verdict(e) : say(['#' + WORLD.askFirst], null, () => menu(e))) });
+    if (World.ready(WORLD, S, W.mapId)) for (const o of World.offers(WORLD, S, e)) opts.push({ label: o.label, run: () => take(e, o) });
+    opts.push({ label: 'Leave', quiet: true, run: endDlg });
+    ask('Pick a question to ask.', opts, { head: World.advName(e), focus: true, foot: st ? 'Your stamp: ' + stampText(e, st) : '' });
+  }
+  function verdict(e) {
+    ask('Do you trust this source?', [
+      { label: 'I trust this source.', run: () => evidence(e, 1) },
+      { label: 'I doubt this source.', run: () => evidence(e, 0) },
+      { label: 'Back', quiet: true, run: () => menu(e) }
+    ], { head: World.advName(e) });
+  }
+  function evidence(e, t) {
+    const S = H.state(), a = World.asked(S, W.mapId, e.id), J = WORLD.judge, all = Object.keys(e.asks), qs = all.filter(q => a[q]);
+    ask('Pick your best evidence.', qs.map(q => ({ label: (t ? J.yes : J.no)[q], run: () => stamp(e, t, q) })).concat([{ label: 'Back', quiet: true, run: () => verdict(e) }]),
+      { head: World.advName(e) + ': ' + (t ? 'Trust' : 'Doubt'), foot: qs.length < all.length ? 'Each question you ask unlocks one more kind of evidence.' : '' });
+  }
+  function stamp(e, t, q) {
+    const S = H.state();
+    World.stamps(S, W.mapId)[e.id] = { t, r: q }; S.tut = 1; H.changed();
+    Sfx.play('stamp'); W.pop = { id: e.id, t: W.t };
+    afterJudge();
+  }
+  /* a real source: read it, then match it to someone here who agrees with it */
+  function readSource(e) {
+    const S = H.state(), src = STORY.scenes[W.sceneId].sources[e.idx];
+    const advs = Engine.shuffled(World.advisers(WORLD, W.mapId), Engine.hashStr(W.mapId + e.id) ^ S.seed);   // the order tells nothing
+    const body = () => {
+      const cur = World.links(S, W.mapId)[e.id], o = W.over;
+      const met = advs.every(a => World.asked(S, W.mapId, a.id)._met);
+      return H.sourceCard(src.id, src.says) + (cur
+        ? `<p class="match ok" data-say>Matched. ${esc(World.advName(W.byId[cur]))} agrees with this source.</p>`
+        : `<p class="prompt" data-say>Who here agrees with this source?</p>
+          <div class="dlg-opts">${advs.map((a, i) => `<button type="button" class="choice nb" data-rpg="match" data-a="${a.id}"><span class="num" aria-hidden="true">${i + 1}</span><span data-say>${esc(World.advName(a))}</span></button>`).join('')}
+          <button type="button" class="choice nb" data-rpg="match" data-a="-"><span class="num" aria-hidden="true">${advs.length + 1}</span><span data-say>Nobody here</span></button></div>
+          ${o && o.miss ? `<p class="match no" role="alert" data-say>${esc(WORLD.wrongMatch)} ${esc(e.hint)}</p>` : ''}
+          ${met ? '' : `<p class="fine" data-say>If you are not sure yet, close this and talk to people first.</p>`}`);
+    };
+    openOver('source', body(), afterJudge, { ent: e, body });
+  }
+  function tryMatch(advId) {
+    const o = W && W.over; if (!o || o.kind !== 'source' || !o.ent || performance.now() - o.since < 300) return;
+    const ok = World.match(WORLD, H.state(), W.mapId, o.ent, advId);
+    H.changed(); o.miss = !ok; o.since = performance.now(); Sfx.play(ok ? 'right' : 'wrong');
+    setOver(o.body()); showGoal();
+  }
+  /* a sight: a real place or thing in the picture, with what is known about it and what the game changed */
+  function showSight(e) {
+    const S = H.state(), g = WORLD.sights[e.sight], h = World.heard(S, W.mapId);
+    if (!h['_s' + e.sight]) { h['_s' + e.sight] = 1; H.changed(); Sfx.play('pick'); }
+    openOver('sight', `<article class="card sight"><p class="label">Look closer: a real place</p><canvas class="pic big" data-art="${esc(g.art)}" role="img" aria-label="${esc(g.name)}, drawn in pixels"></canvas>
+      <h2 class="over-h" data-say>${esc(g.name)}</h2><p class="card-text" data-say>${H.fmt(g.text)}</p>
+      <p class="fine" data-say>${H.fmt(g.where)}</p><p class="fine">Source: ${esc(g.src)}. The full list is in “What is real?”.</p></article>`, endDlg);
+  }
+  /* a ledger card: a real fact about a good or an invention, found by looking at things */
+  function showCard(e, then) {
+    const S = H.state(); if (!S.cards) S.cards = [];
+    const c = WORLD.cards[e.card], fresh = !S.cards.includes(e.card), total = Object.keys(WORLD.cards).length;
+    if (!fresh && (e.lines || e.offers)) return then();
+    if (fresh) { S.cards.push(e.card); H.changed(); Sfx.play('pick'); }
+    openOver('card', `<article class="card"><p class="label">Ledger: goods and ideas on the move</p><canvas class="pic" data-art="icon:${esc(e.card)}" role="img" aria-label="${esc(c.name)}, drawn in pixels"></canvas><h2 class="over-h">${esc(c.name)}</h2><p class="card-text" data-say>${H.fmt(c.text)}</p>
+      <p class="fine" data-say>${fresh ? 'Added to your ledger.' : 'This is already in your ledger.'} You have ${S.cards.length + (S.cards0 || 0)} of ${total}. This is a real fact. Its source is listed in “What is real?”.</p></article>`, then);
+  }
+  function offer(e) {
+    const S = H.state(), list = World.offers(WORLD, S, e);
+    if (!list.length) return endDlg();
+    if (!World.ready(WORLD, S, W.mapId)) return say(['#' + WORLD.talkFirst], null, endDlg);
+    ask('What do you do?', list.map(o => ({ label: o.label, run: () => take(e, o) })).concat([{ label: 'Not now', quiet: true, run: endDlg }]));
+  }
+  const chip = (id, sign) => `<span class="chip ${sign > 0 ? 'plus' : 'minus'}">${sign > 0 ? '+' : '−'} ${esc(WORLD.items[id].name)}</span>`;
+  function take(e, o) {
+    const S = H.state();
+    if (o.kind === 'back') { const said = World.giveBack(WORLD, S, o.item); H.changed(); showGoal(); petCheck(); return say(said, null, endDlg, chip(o.item, -1)); }
+    const f = o.offer;
+    if (o.kind === 'take') {
+      const before = World.held(S), said = World.take(WORLD, S, f), after = World.held(S); H.changed(); showGoal(); petCheck();
+      return say(said, null, endDlg, chip(f.item, 1) + before.filter(i => !after.includes(i)).map(i => chip(i, -1)).join(''));
+    }
+    if (f.needs && !World.has(S, f.needs)) return say([f.lack], null, endDlg);
+    W.dlg = null;
+    if (f.relay) H.relayStop(); else H.commit(f.choice);
+  }
+  function openGate(e) {
+    const S = H.state(); W.path = []; W.goal = null; W.keys = []; W.pad = null;
+    const back = () => { endDlg(); const p = World.bfs(W.grid, W.p.x, W.p.y, (x, y) => x === W.free.x && y === W.free.y); if (p && p.length) W.path = p; };
+    if (S.pre) return say(['#' + WORLD.pre], null, back);
+    if (!World.ready(WORLD, S, W.mapId)) return say(['#' + WORLD.locked], null, back);
+    const r = World.gateRule(WORLD, S, e);
+    if (r.msg) return say(['#' + r.msg], null, back);
+    ask(r.ask, [{ label: 'Yes', run: () => { W.dlg = null; Sfx.play('gate'); if (r.road) H.road(r.road); else H.commit(r.choice); } }, { label: 'Not yet', quiet: true, run: back }]);
+  }
+  function act() {
+    if (!W || busy() || W.p.moving) return;
+    const e = facing(); if (!e) return;
+    if (e.kind === 'gate') openGate(e); else interact(e);
+  }
+
+  /* ---------- journal, bag, and source cards cover the picture ---------- */
+  /* focus goes to a menu or to Close, never to a match button: a mashed space bar must not answer */
+  function openOver(kind, html, onClose, more) {
+    H.quiet(); W.path = []; W.goal = null; W.keys = []; W.pad = null;
+    W.over = Object.assign({ kind, onClose, since: performance.now() }, more || {});
+    setOver(html);
+    el.over.hidden = false; el.over.scrollTop = 0;
+    const mine = W.over; setTimeout(() => { if (W && W.over === mine) { const b = el.over.querySelector('select, [data-rpg="close"]'); if (b) try { b.focus({ preventScroll: true }); } catch (e) { /* fine */ } } }, 340);
+  }
+  function setOver(html) {
+    el.over.innerHTML = `<div class="over-in">${html}${W.over.bare ? '' : `<div class="row"><button type="button" class="btn" data-rpg="close">${esc(W.over.label || 'Close')}</button></div>`}</div>`;
+    H.painted(el.over); H.spoke();
+  }
+  function closeOver() {
+    if (!W || !W.over || performance.now() - W.over.since < 300) return;
+    const o = W.over; W.over = null; el.over.hidden = true; el.over.innerHTML = ''; H.quiet();
+    if (o.onClose) o.onClose();
+    try { el.screen.focus({ preventScroll: true }); } catch (e) { /* fine */ }
+  }
+  function ledgerHtml() {
+    const S = H.state(), got = S.cards || [], total = Object.keys(WORLD.cards).length;
+    return `<p data-say>You have found ${got.length + (S.cards0 || 0)} of ${total} goods and inventions.</p>` + (got.length ? `<ul class="bag pics">${got.map(id => `<li><canvas class="pic sm" data-art="icon:${esc(id)}" aria-hidden="true"></canvas><b data-say>${esc(WORLD.cards[id].name)}</b><span data-say>${H.fmt(WORLD.cards[id].text)}</span></li>`).join('')}</ul>` : `<p data-say>Look at stalls, loads, and animals to find more.</p>`);
+  }
+  function journal() {
+    const S = H.state(), sc = STORY.scenes[W.sceneId], J = WORLD.judge, st = World.stamps(S, W.mapId), ln = World.links(S, W.mapId);
+    const advs = World.advisers(WORLD, W.mapId).filter(e => World.asked(S, W.mapId, e.id)._met);
+    const srcs = World.sources(WORLD, W.mapId).filter(e => ln[e.id]);
+    return `<h2 class="over-h">Journal</h2>
+      <p class="label">Sources you have met here</p>
+      ${advs.length ? advs.map(e => { const a = World.asked(S, W.mapId, e.id), mine = st[e.id]; return `<div class="jr"><p class="dlg-name"><span data-say>${esc(World.advName(e))}</span> <span class="tag">Made for this game</span></p><p data-say>${H.fmt(e.claim.replace(/^>/, ''))}</p>
+        ${Object.keys(e.asks).filter(q => a[q]).map(q => `<p data-say><b>${esc(J.q[q])}</b> ${H.fmt(e.asks[q].replace(/^>/, ''))}</p>`).join('')}
+        <p class="jr-stamp" data-say>${mine ? 'Your stamp: ' + esc(stampText(e, mine)) : 'You have not stamped this source yet.'}</p></div>`; }).join('') : `<p data-say>You have not talked to a source here yet.</p>`}
+      <p class="label">Real sources you have matched here</p>
+      ${srcs.length ? srcs.map(e => H.sourceCard(sc.sources[e.idx].id, sc.sources[e.idx].says)).join('') : `<p data-say>You have not matched a real source here yet.</p>`}
+      <p class="label">Ledger</p>${ledgerHtml()}
+      <p class="label">Curiosities</p><p data-say>${curioText()}</p>`;
+  }
+  function curioText() {
+    const n = (H.state().eggs || []).length;
+    return n >= EGGS ? 'You found all five curiosities. Well done, sharp eyes.' : `You have found ${n} of ${EGGS} curiosities. Some things are worth a second look, and one wall is worth a few bumps.`;
+  }
+  function bag() {
+    const S = H.state(), lost = (S.role === 'merchant' && S.flags.robbed) || (S.role === 'envoy' && S.flags.paizaLost);
+    const ids = (lost ? [] : [WORLD.roleItem[S.role]]).concat(World.held(S));
+    const paper = H.moneyWord() !== 'Silver';
+    const money = `${S.silver} ${paper ? (S.silver === 1 ? 'paper note' : 'paper notes') : (S.silver === 1 ? 'piece of silver' : 'pieces of silver')}`;
+    return `<h2 class="over-h">Bag</h2><ul class="bag">
+      <li><b data-say>${esc(money)}</b><span data-say>${paper ? `Paper money with the Great Khan's seal.` : `Small pieces of silver.`}</span></li>
+      ${ids.map(id => `<li><b data-say>${esc(WORLD.items[id].name)}</b><span data-say>${H.fmt(WORLD.items[id].desc)}</span></li>`).join('')}</ul>`;
+  }
+
+  /* ---------- input ---------- */
+  function onKey(ev) {
+    if (!W || H.blocked() || ev.altKey || ev.ctrlKey || ev.metaKey) return;
+    const tag = ev.target && ev.target.tagName, k = ev.key, dir = KEYDIR[k], go = k === ' ' || k === 'Enter' || k === 'Spacebar';
+    if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+    const onButton = tag === 'BUTTON' || tag === 'A' || tag === 'SUMMARY';
+    if (W.over) {
+      if (k === 'Escape' && !W.over.bare) { ev.preventDefault(); W.over.since = 0; closeOver(); }
+      else if (/^[1-9]$/.test(k)) { const b = el.over.querySelectorAll('[data-rpg="match"]')[+k - 1]; if (b) { ev.preventDefault(); tryMatch(b.dataset.a); } }
+      return;
+    }
+    if (W.dlg) {
+      if (ev.repeat) { if (dir || go) ev.preventDefault(); return; }
+      if (W.dlg.mode === 'say') {
+        if (go) { ev.preventDefault(); next(); }
+        else if (dir) ev.preventDefault();
+      } else {
+        const opts = Array.from(el.dlg.querySelectorAll('[data-rpg="opt"]')), i = opts.indexOf(document.activeElement);
+        if (dir === 'up' || dir === 'down') { ev.preventDefault(); const n = i < 0 ? (dir === 'down' ? 0 : opts.length - 1) : (i + (dir === 'down' ? 1 : opts.length - 1)) % opts.length; opts[n].focus(); }
+        else if (dir) ev.preventDefault();
+        else if (go && i < 0) ev.preventDefault();
+        else if (/^[1-9]$/.test(k) && +k <= W.dlg.opts.length) { ev.preventDefault(); pick(+k - 1); }
+        else if (k === 'Escape') { ev.preventDefault(); const quiet = W.dlg.opts.findIndex(o => o.quiet); if (quiet >= 0) { W.dlg.since = 0; pick(quiet); } }
+      }
+      return;
+    }
+    if (dir) { ev.preventDefault(); W.path = []; W.goal = null; if (!W.keys.includes(dir)) W.keys.push(dir); if (!ev.repeat) { W.tapDir = { d: dir, t: W.t }; W.fresh = true; } return; }
+    if (go || k === 'e' || k === 'E') { if (onButton && go) return; ev.preventDefault(); if (!ev.repeat) act(); return; }
+    if (k === 'g' || k === 'G') { ev.preventDefault(); goNext(); return; }
+    if (k === 'j' || k === 'J') openOver('journal', journal());
+    else if (k === 'b' || k === 'B') openOver('bag', bag());
+    else if (k === 'm' || k === 'M') H.sound();
+  }
+  function onKeyUp(ev) { const dir = KEYDIR[ev.key]; if (W && dir) W.keys = W.keys.filter(d => d !== dir); }
+  function onBlur() { if (W) { W.keys = []; W.pad = null; } }
+  function onClick(ev) {
+    const b = ev.target.closest('[data-rpg]'); if (!b || !W || b.disabled || H.blocked()) return;
+    const a = b.dataset.rpg;
+    if (a === 'next') next();
+    else if (a === 'opt') pick(+b.dataset.i);
+    else if (a === 'act') act();
+    else if (a === 'close') closeOver();
+    else if (a === 'match') tryMatch(b.dataset.a);
+    else if (!W.dlg && !W.over && a === 'journal') openOver('journal', journal());
+    else if (!W.dlg && !W.over && a === 'bag') openOver('bag', bag());
+  }
+  function onPad(ev) {
+    if (ev.pointerType === 'touch' && !touchSeen) { touchSeen = true; if (W && !W.touch) { W.touch = true; el.root.classList.add('touch'); if (!W.dlg) showIdle(); W.sideH = 0; layout(); } }
+    const b = ev.target.closest('[data-dir]'); if (!b || !W) return;
+    ev.preventDefault(); W.path = []; W.goal = null; W.pad = b.dataset.dir;
+    try { b.setPointerCapture(ev.pointerId); } catch (e) { /* older browsers */ }
+  }
+  function offPad() { if (W) W.pad = null; }
+  function onTap(ev) {
+    if (!W || busy()) return;
+    const r = el.canvas.getBoundingClientRect(), cam = camera(W.view);
+    const mx = (ev.clientX - r.left) / r.width * el.canvas.width + cam.x, my = (ev.clientY - r.top) / r.height * el.canvas.height + cam.y;
+    const tx = clamp(Math.floor(mx / T), 0, WORLD.cols - 1), ty = clamp(Math.floor(my / T), 0, WORLD.rows - 1);
+    walkTo(tx, ty, my - ty * T);
+  }
+  /* walk to a tile; a tap on a person or thing walks up to it and talks */
+  /* the next thing to do here, for the G key: the pass clerk, then a source not yet stamped, then a real source not yet matched */
+  function nextGoal() {
+    const S = H.state();
+    if (S.pre) return W.ents.find(e => e.lottery);
+    const st = World.stamps(S, W.mapId), ln = World.links(S, W.mapId), p = W.p, d = e => Math.abs(e.x - p.x) + Math.abs(e.y - p.y);
+    const todo = World.advisers(WORLD, W.mapId).filter(e => !st[e.id]).map(e => W.byId[e.id]);
+    const src = World.sources(WORLD, W.mapId).filter(e => !ln[e.id]).map(e => W.byId[e.id]);
+    const list = (todo.length ? todo : src).filter(Boolean).sort((a, b) => d(a) - d(b));
+    return list[0] || null;
+  }
+  function goNext() {
+    if (W.dlg || W.over) return;
+    const e = nextGoal();
+    if (!e) { say(['#You have judged every source here. Now choose a way to go on. The glowing paths and doors show your choices.'], null, endDlg); return; }
+    walkTo(e.x, e.y);
+  }
+  function walkTo(tx, ty, inTile) {
+    const p = W.p, from = p.moving ? { x: p.tx, y: p.ty } : { x: p.x, y: p.y };
+    let e = entAt(tx, ty);
+    if ((!e || !World.talks(e)) && inTile !== undefined && inTile > 6) { const below = entAt(tx, ty + 1); if (below && (below.kind === 'npc' || below.kind === 'source')) e = below; }
+    W.tap = { x: tx, y: ty, t: W.t }; W.keys = [];
+    if (e && e.kind !== 'gate' && World.talks(e)) {
+      const a = World.approach(WORLD, W.mapId, W.grid, from, e);
+      if (a) { W.path = a.path; W.goal = { ent: e, face: a.face }; }
+      return;
+    }
+    let path = W.grid[ty][tx] ? null : World.pathTo(WORLD, W.mapId, W.grid, from, tx, ty);
+    if (!path) for (const [dx, dy] of World.STEPS) { const nx = tx + dx, ny = ty + dy; if (nx < 0 || ny < 0 || nx >= WORLD.cols || ny >= WORLD.rows || W.grid[ny][nx]) continue; const q = World.pathTo(WORLD, W.mapId, W.grid, from, nx, ny); if (q && (!path || q.length < path.length)) path = q; }
+    if (path) { W.path = path; W.goal = null; }
+  }
+
+  /* ---------- hooks for the browser tests ---------- */
+  const test = {
+    state: () => H && H.state(),
+    info() { if (!W) return null; const S = H.state(); return { pet: W.pet ? W.pet.sprite : null, map: W.mapId, x: W.p.x, y: W.p.y, dir: W.p.dir, moving: W.p.moving || W.path.length > 0 || !!W.goal, dlg: W.dlg ? W.dlg.mode : null, over: W.over ? W.over.kind : null, view: W.view, touch: W.touch, ready: World.ready(WORLD, S, W.mapId), held: World.held(S), heard: Object.keys(World.heard(S, W.mapId)), pre: !!S.pre, progress: World.progress(WORLD, S, W.mapId), cards: (S.cards || []).length }; },
+    /* make a decision or pick a road, as the gates and offers do, for whole-journey tests */
+    commit(c) { H.commit(c); }, road(r) { H.road(r); },
+    /* judge every source here correctly, as a careful reader would */
+    solve() { World.solve(WORLD, H.state(), W.mapId); H.state().tut = 1; H.changed(); showGoal(); showKeys(); },
+    /* jump beside a thing and use it, or jump into a gate */
+    go(id) {
+      const e = W.byId[id], p = W.p; if (!e) return false;
+      if (e.kind === 'gate') { const t = World.tiles(WORLD, e).find(([x, y]) => World.pathTo(WORLD, W.mapId, W.grid, W.free, x, y)); if (!t) return false; p.x = p.tx = p.fx = t[0]; p.y = p.ty = p.fy = t[1]; openGate(e); return true; }
+      const a = World.approach(WORLD, W.mapId, W.grid, { x: p.x, y: p.y }, e); if (!a) return false;
+      const end = a.path.length ? a.path[a.path.length - 1] : [p.x, p.y];
+      p.x = p.tx = p.fx = end[0]; p.y = p.ty = p.fy = end[1]; p.dir = a.face; W.free = { x: p.x, y: p.y }; interact(e); return true;
+    },
+    /* where a thing is on the page, for real taps */
+    spot(id) { const e = W.byId[id], r = el.canvas.getBoundingClientRect(), cam = camera(W.view), k = r.width / el.canvas.width; return { x: r.left + ((e.x + e.w / 2) * T - cam.x) * k, y: r.top + ((e.y + e.h / 2) * T - cam.y) * k, inView: (e.x + e.w / 2) * T > cam.x && (e.x + e.w / 2) * T < cam.x + el.canvas.width && (e.y + e.h / 2) * T > cam.y && (e.y + e.h / 2) * T < cam.y + el.canvas.height }; },
+    /* the keys a player would press to walk up to a thing */
+    keysTo(id) {
+      const e = W.byId[id], p = W.p; let path, face;
+      if (e.kind === 'gate') { const t = World.tiles(WORLD, e)[0]; path = World.pathTo(WORLD, W.mapId, W.grid, { x: p.x, y: p.y }, t[0], t[1]); face = null; }
+      else { const a = World.approach(WORLD, W.mapId, W.grid, { x: p.x, y: p.y }, e); if (!a) return null; path = a.path; face = a.face; }
+      if (!path) return null;
+      const keys = []; let x = p.x, y = p.y;
+      for (const [nx, ny] of path) { keys.push(nx < x ? 'ArrowLeft' : nx > x ? 'ArrowRight' : ny < y ? 'ArrowUp' : 'ArrowDown'); x = nx; y = ny; }
+      return { keys, face, end: [x, y] };
+    },
+    /* a picture of the whole place, three screen pixels per art pixel */
+    shot(scale) {
+      const v = { cols: WORLD.cols, rows: WORLD.rows }, a = Art.mk(v.cols * T, v.rows * T), keep = W.dark; W.dark = null;
+      render(a.getContext('2d'), v, { x: 0, y: 0 }); W.dark = keep;
+      const k = scale || 3, b = Art.mk(a.width * k, a.height * k), x = b.getContext('2d'); x.imageSmoothingEnabled = false; x.drawImage(a, 0, 0, b.width, b.height);
+      return b.toDataURL('image/png');
+    }
+  };
+
+  return {
+    shell, mount, unmount, test: TEST ? test : undefined, active: () => !!W, refit() { if (W) { W.sideH = 0; layout(); } },
+    /* the page layer uses these for the birth lottery, which happens inside the first place */
+    over(kind, html, bare, onClose, label) { if (W) openOver(kind, html, () => { if (onClose) onClose(); endDlg(); }, { bare: !!bare, label }); },
+    closeOver() { if (W && W.over) { W.over.since = 0; closeOver(); } },
+    refresh() { if (W) { showGoal(); showKeys(); petCheck(); showAct(); W.sideH = 0; layout(); } }
+  };
+})();
+

@@ -9,3 +9,7 @@ A free history game for 7th grade (California HSS 7.2.5 and 7.3). Students cross
 - Teacher notes, the source list, and the travel-code reader are inside the game.
 
 Made by Mr. Kirk with Claude. All pictures, sounds, and tunes are original and made by code.
+
+## For developers
+
+`source/` holds the game's source. From inside `source/`: `node test/check.js` runs the machine checks, `node build.js` writes `build/index.html`, and `NODE_PATH=$(npm root -g) node test/play.js` runs the browser checks (needs Playwright and Chrome). Copy `build/index.html` to the top folder to publish.

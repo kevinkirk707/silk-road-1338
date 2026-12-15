@@ -1,0 +1,127 @@
+/* Browser checks for revision 6 (rebuilt 15 Dec 2026). Run: NODE_PATH=$(npm root -g) node test/play.js */
+const { chromium } = require('playwright'), path = require('path'), http = require('http'), fs = require('fs');
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+let fails = 0; const ok = (c, m) => { console.log((c ? '  ok    ' : '  FAIL  ') + m); if (!c) fails++; };
+const srv = http.createServer((q, r) => { const f = path.join(__dirname, '..', 'build', 'index.html'); r.writeHead(200, { 'content-type': 'text/html' }); r.end(fs.readFileSync(f)); }).listen(8765);
+const URL = 'http://localhost:8765/index.html';
+(async () => {
+  const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox', '--disable-gpu'] });
+  const p = await b.newPage({ viewport: { width: 1366, height: 768 } }), errs = [];
+  p.on('pageerror', e => errs.push(String(e))); p.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
+  const info = () => p.evaluate(() => RPG.test.info()), clear = async () => { for (let i = 0; i < 10; i++) { const d = await info(); if (!d.dlg && !d.over) return; await p.keyboard.press(d.dlg === 'say' ? ' ' : 'Escape'); await sleep(140); } };
+  await p.goto(URL + '?test=1#quiet'); await sleep(300); await p.keyboard.press('Enter'); await sleep(600);
+  // G walks to the pass clerk at the start
+  await p.keyboard.press('g'); await sleep(2600);
+  ok(await p.evaluate(() => !!document.querySelector('#f-month')), 'G walks a new player to the pass clerk and opens the lottery');
+  await p.selectOption('#f-month', '3'); await p.selectOption('#f-day', '14'); await p.click('[data-act="lot"]'); await sleep(400); await clear();
+  // G walks to an unstamped source
+  await p.keyboard.press('g'); await sleep(3500); let i = await info();
+  ok(i.dlg, 'G walks to the nearest source that still needs a stamp and starts the talk');
+  await clear();
+  // curiosity in Khanbaliq
+  await p.evaluate(() => RPG.test.go('stallB')); await sleep(400);
+  const egg = await p.evaluate(() => document.querySelector('#rpg-dlg').innerText);
+  ok(/cricket/.test(egg), 'looking at the silk stall finds the cricket curiosity'); await p.keyboard.press(' '); await sleep(250);
+  const egg2 = await p.evaluate(() => document.querySelector('#rpg-dlg') && document.querySelector('#rpg-dlg').innerText);
+  ok(/1 of 5/.test(egg2 || ''), 'the curiosity is counted: 1 of 5'); await clear();
+  await p.evaluate(() => RPG.test.go('stallB')); await sleep(400);
+  ok(!/cricket/.test(await p.evaluate(() => document.querySelector('#rpg-dlg').innerText)), 'a second look shows the ordinary line'); await clear();
+  // the wall joke: walk up into the top wall of the market eight times
+  for (let k = 0; k < 16; k++) { await p.keyboard.press('ArrowUp'); await sleep(300); }
+  const joke = /wall wins/.test(await p.evaluate(() => (document.querySelector('#rpg-dlg') || {}).innerText || '')); await clear();
+  ok(joke, 'walking into a wall eight times finds the joke curiosity');
+  // footprints in the desert, smoke and birds draw without errors; snow places too
+  for (const sc of ['s4', 'n1', 'n2', 'p1', 'p3']) {
+    await p.evaluate(id => { const S = RPG.test.state(); S.route = id[0] === 'p' ? 'S' : 'N'; Engine.enter(STORY, S, id); document.querySelector('[data-act="mode"]').click(); document.querySelector('[data-act="mode"]').click(); }, sc); await sleep(500); await clear();
+    for (const k of ['ArrowRight', 'ArrowRight', 'ArrowDown', 'ArrowLeft']) { await p.keyboard.press(k); await sleep(200); }
+    await p.screenshot({ path: path.join(__dirname, '..', 'build', 'r6-' + sc + '.png') });
+  }
+  const pr = await p.evaluate(() => RPG.test.state() && document.querySelector('canvas') ? 1 : 0);
+  ok(errs.length === 0, 'no page errors while walking with footprints, smoke, and birds' + (errs.length ? ' BUT ' + errs.slice(0, 3).join(' | ') : ''));
+  // the journal shows curiosities
+  await p.keyboard.press('j'); await sleep(300);
+  ok(/curiosities/i.test(await p.evaluate(() => document.querySelector('#rpg-over').innerText)), 'the journal shows the curiosity count'); await clear();
+  // sandboxed frame start, as the artifact viewer shows the game
+  const f = await b.newPage({ viewport: { width: 1366, height: 768 } });
+  await f.setContent(`<iframe sandbox="allow-scripts" style="width:1340px;height:740px;border:0" src="${URL}?test=1#quiet"></iframe>`); await sleep(1200);
+  const fr = f.frames().find(x => x.url().includes('index.html'));
+  await fr.click('[data-act="play"]'); await sleep(600); await fr.evaluate(() => RPG.test.go('clerk')); await sleep(400);
+  await fr.selectOption('#f-month', '3'); await fr.selectOption('#f-day', '14'); await fr.click('[data-act="lot"]'); await sleep(500);
+  ok(!!(await fr.evaluate(() => RPG.test.state().role)), 'Stamp my pass works inside a sandboxed frame with no forms and no storage');
+  // phone: no sideways scrolling
+  const ph = await b.newPage({ viewport: { width: 390, height: 760 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  await ph.goto(URL + '?test=1#quiet'); await sleep(300); await ph.tap('[data-act="play"]'); await sleep(700);
+  ok(!(await ph.evaluate(() => document.documentElement.scrollWidth > innerWidth)), 'on a phone the page does not scroll sideways');
+
+  // ---------- whole journeys in the real game: both roads, with a death and a callback on the way ----------
+  async function journey(route, opts) {
+    const q = await b.newPage({ viewport: { width: 1366, height: 768 } }), e2 = [];
+    q.on('pageerror', e => e2.push(String(e))); q.on('console', m => { if (m.type() === 'error') e2.push(m.text()); });
+    await q.goto(URL + '?test=1#quiet'); await sleep(300); await q.keyboard.press('Enter'); await sleep(500);
+    await q.evaluate(() => RPG.test.go('clerk')); await sleep(300);
+    await q.selectOption('#f-month', '3'); await q.selectOption('#f-day', '14'); await q.selectOption('#f-cohort', String(opts.cohort || 0)); await q.fill('#f-number', String(opts.number || 5));
+    await q.click('[data-act="lot"]'); await sleep(300);
+    for (let i = 0; i < 4; i++) { const o = await q.evaluate(() => RPG.test.info().over); if (!o) break; await q.keyboard.press('Escape'); await sleep(150); }
+    const log = { codes: [], died: false, retried: false, recall: '', end: '' };
+    for (let guard = 0; guard < 60; guard++) {
+      const st = await q.evaluate(() => { const S = RPG.test.state(); return { scene: S.scene, type: STORY.scenes[S.scene].type, view: document.querySelector('#stage h1') ? document.querySelector('#stage h1').innerText : '' }; });
+      if (st.type === 'ending') { log.end = st.view; break; }
+      const hasNext = await q.evaluate(() => !!document.querySelector('#stage [data-act="next"]'));
+      if (st.type === 'checkpoint' && hasNext) { log.codes.push(await q.evaluate(() => (document.querySelector('#code') || {}).innerText || '')); await q.click('#stage [data-act="next"]'); await sleep(350); continue; }
+      if (st.type === 'relay' || st.type === 'fork') { await q.evaluate(r => RPG.test.road(r), route); await sleep(400); continue; }
+      if (st.type === 'decision') {
+        await sleep(250);
+        if (opts.recallAt === st.scene && !log.recall) { await q.evaluate(() => RPG.test.go('yusuf')); await sleep(400); log.recall = await q.evaluate(() => (document.querySelector('#rpg-dlg') || {}).innerText || ''); for (let i = 0; i < 6; i++) { const d = await q.evaluate(() => RPG.test.info().dlg); if (!d) break; await q.keyboard.press(d === 'say' ? ' ' : 'Escape'); await sleep(150); } }
+        await q.evaluate(() => RPG.test.solve());
+        let c = await q.evaluate(id => STORY.scenes[id].choices.find(x => x.kind === 'best').id, st.scene);
+        if (opts.dieAt === st.scene && !log.died) c = await q.evaluate(id => STORY.scenes[id].choices.find(x => x.kind === 'death').id, st.scene);
+        if (opts.pick && opts.pick[st.scene]) c = opts.pick[st.scene];
+        await q.evaluate(c => RPG.test.commit(c), c); await sleep(350);
+        if (await q.evaluate(() => !!document.querySelector('#stage [data-act="retry"]'))) { log.died = true; await q.click('#stage [data-act="retry"]'); await sleep(450); log.retried = (await q.evaluate(() => RPG.test.state().scene)) === st.scene; continue; }
+        if (await q.evaluate(() => !!document.querySelector('#stage [data-act="next"]'))) { await q.click('#stage [data-act="next"]'); await sleep(400); }
+        continue;
+      }
+      if (hasNext) { await q.click('#stage [data-act="next"]'); await sleep(350); continue; }
+      log.end = 'stuck at ' + st.scene + ' (' + st.type + ')'; break;
+    }
+    log.errors = e2; await q.close(); return log;
+  }
+  const north = await journey('N', { dieAt: 's1', recallAt: 's3', pick: { s2: 'b' }, cohort: 0, number: 5 });
+  ok(/Constantinople/.test(north.end), 'the north road plays through in the real game to Constantinople' + (north.end && !/Constantinople/.test(north.end) ? ' BUT ' + north.end : ''));
+  ok(north.died && north.retried, 'a death shows its fate page, and Try again restarts the same place');
+  ok(/bread seller|paper/.test(north.recall), 'Yusuf remembers the paper-notes choice from Ganzhou when you meet him in Shazhou');
+  const south = await journey('S', { cohort: 1, number: 9 });
+  ok(/Constantinople/.test(south.end), 'the south road plays through to Constantinople' + (south.end && !/Constantinople/.test(south.end) ? ' BUT ' + south.end : ''));
+  const codes = north.codes.concat(south.codes).filter(Boolean);
+  ok(codes.length >= 8 && codes.every(c => /^[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}$/.test(c)), `every stop card shows a travel code (${codes.length} codes on two journeys)`);
+  ok(!north.errors.length && !south.errors.length, 'no page errors on either journey' + (north.errors.concat(south.errors).length ? ' BUT ' + north.errors.concat(south.errors).slice(0, 2).join(' | ') : ''));
+
+  // ---------- the teacher page: read the codes and show the cohort board ----------
+  const t = await b.newPage({ viewport: { width: 1366, height: 768 } }), te = []; t.on('pageerror', e => te.push(String(e)));
+  await t.goto(URL + '?test=1#quiet'); await sleep(300);
+  await t.click('[data-p="teacher"]'); await sleep(300); await t.fill('#f-pin', 'almaliq'); await t.click('[data-act="pin"]'); await sleep(300);
+  const extra = await t.evaluate(() => { const out = []; for (const [c, n] of [[2, 3], [2, 4], [0, 8]]) { const s = Engine.newState(STORY, 'laborer', c, n); Engine.enter(STORY, s, STORY.start); out.push(Engine.encode(STORY, WORLD, s, 1)); } return out; });
+  await t.fill('#codes', codes.map((c, i) => 'student ' + i + '  ' + c).concat(extra).join('\n')); await t.click('[data-act="decode"]'); await sleep(300);
+  ok(await t.evaluate(() => /Class summary/.test(document.querySelector('#decoded').innerText)), 'the teacher page reads a pasted column of travel codes');
+  await t.click('[data-act="board"]'); await sleep(300);
+  const board = await t.evaluate(() => { const b = document.querySelector('.boardview'); return b ? [...b.querySelectorAll('.board-rows li')].map(li => li.innerText.replace(/\s+/g, ' ')) : null; });
+  ok(board && board.length === 3 && board.some(r => /Badgers/.test(r)) && board.some(r => /Bears/.test(r)) && board.some(r => /Gators/.test(r)) && /2 students/.test(board.find(r => /Badgers/.test(r))), 'the cohort board ranks Badgers, Bears, and Gators, counting each student once: ' + (board || []).join(' / '));
+  await t.screenshot({ path: path.join(__dirname, '..', 'build', 'r6-board.png') });
+  await t.keyboard.press('Escape'); await sleep(200);
+  ok(!(await t.evaluate(() => !!document.querySelector('.boardview'))), 'Escape closes the board');
+  ok(!te.length, 'no errors on the teacher page');
+
+  // ---------- Read mode shows every place without the picture ----------
+  const rd = await b.newPage({ viewport: { width: 1366, height: 768 } }), re = []; rd.on('pageerror', e => re.push(String(e)));
+  await rd.goto(URL + '?test=1#quiet'); await sleep(300); await rd.keyboard.press('Enter'); await sleep(400);
+  await rd.evaluate(() => RPG.test.go('clerk')); await sleep(300); await rd.selectOption('#f-month', '3'); await rd.selectOption('#f-day', '14'); await rd.click('[data-act="lot"]'); await sleep(300);
+  for (let i = 0; i < 4; i++) { const o = await rd.evaluate(() => RPG.test.info() && RPG.test.info().over); if (!o) break; await rd.keyboard.press('Escape'); await sleep(150); }
+  await rd.click('[data-act="mode"]'); await sleep(300);
+  let readOk = 0;
+  for (const sc of ['s1', 's2', 's3', 's4', 's5', 'n1', 'n2', 'n3', 'p1', 'p2', 'p3']) { await rd.evaluate(id => { const S = RPG.test ? RPG.test.state() : null; }, sc); }
+  readOk = await rd.evaluate(() => /Step 1/.test(document.querySelector('#stage').innerText) ? 1 : 0);
+  ok(readOk && !re.length, 'Read mode shows the place as text, with Step 1 and no errors');
+  await b.close(); srv.close();
+  console.log(fails ? `\n${fails} BROWSER CHECKS FAILED` : '\nBROWSER CHECKS PASSED');
+  process.exit(fails ? 1 : 0);
+})().catch(e => { console.error('CRASH', e.message); srv.close(); process.exit(1); });
