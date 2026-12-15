@@ -99,10 +99,12 @@ const Engine = (function () {
 
     if (ch.kind === 'death') {
       s.deaths++; addFate(s, ch.fate);
+      if (s.dog) s.dog.mood = Math.max(0, s.dog.mood - 1);   // a lost life is hard on your dog too
       out.died = true; out.fate = ch.fate;
       return out;
     }
-    s.picks = s.picks || {}; s.picks[id] = ch.id;     // the choice that stood, for callbacks later on the road
+    s.picks = s.picks || {}; s.picks[id] = ch.id;
+    if (s.dog) s.dog.mood = Math.max(0, Math.min(3, s.dog.mood + (ch.kind === 'best' ? 1 : -1)));   // your dog does well when you choose well     // the choice that stood, for callbacks later on the road
     const c = costFor(ch, s.role);
     if (c !== null) {
       if (c === 0) out.free = true;

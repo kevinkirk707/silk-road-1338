@@ -7,7 +7,7 @@ const Art = (function () {
   const T = 16, OUT = '#1b1422';
   const PW = 16, PH = 26, HY = 8;                 // a person: buffer size, and the row where the head starts
   const HATS = ['turban', 'furcap', 'furhat', 'helmet', 'plume', 'cap', 'band', 'straw', 'hood', 'scarf', 'hair', 'wide', 'boqta'];
-  const SPRITES = ['camel', 'horse', 'yak', 'donkey', 'huddle', 'argali', 'crates', 'barrel', 'well', 'sign', 'notice', 'grave', 'firepit', 'rock', 'bundle', 'table', 'cairn'];
+  const SPRITES = ['dog', 'camel', 'horse', 'yak', 'donkey', 'huddle', 'argali', 'crates', 'barrel', 'well', 'sign', 'notice', 'grave', 'firepit', 'rock', 'bundle', 'table', 'cairn'];
   const BUILDINGS = ['china', 'stall', 'mud', 'wood', 'church', 'wagon', 'cart', 'tent', 'yurt', 'hut', 'stone', 'ship', 'boat', 'stupa', 'minaret', 'caves'];
   const cache = {};
 
@@ -269,6 +269,19 @@ const Art = (function () {
     return g;
   }
 
+  /* A big herding dog of the steppe, original to this game. frame 0 tail up, 1 tail down (tired). */
+  function dogG(frame) {
+    const g = G(16, 12), c = '#8a6a4a', dk = '#6a4e34', lt = '#b8946a', tired = frame === 2;
+    for (const [x, far] of [[4, 0], [6, 1], [11, 0], [13, 1]]) { rect(g, x, 8, 1, 3, far ? dk : c); g.set(x, 11, '#2a1e16'); }
+    ell(g, 9, 6.6, 5, 2.6, c); ell(g, 3.6, tired ? 5.6 : 4.2, 2.6, 2.2, c); rect(g, 0, tired ? 6 : 4, 2, 2, c);
+    rect(g, 3, tired ? 3 : 1, 2, 2, dk); g.set(5, tired ? 3 : 2, dk);
+    rim(g, .22, .2);
+    g.set(0, tired ? 6 : 4, '#1a1010'); g.set(3, tired ? 5 : 3, '#1a1010'); rect(g, 6, 5, 6, 1, lt); rect(g, 5, 8, 3, 1, '#e6d8c0');
+    if (frame === 0) { g.set(14, 4, c); g.set(15, 3, c); g.set(15, 2, lt); } else { g.set(14, 7, c); g.set(15, 8, c); g.set(15, 9, dk); }
+    rect(g, 4, tired ? 7 : 6, 3, 1, '#b8322a');
+    return g;
+  }
+
   /* ---------- things ---------- */
   const THINGS = {
     /* wrapped bales, a chest, and one bolt of silk that shows its color */
@@ -344,6 +357,7 @@ const Art = (function () {
       if (name === 'yak') return toCanvas(yakG(), flip);
       if (name === 'donkey') return toCanvas(donkeyG(), flip);
       if (name === 'argali') return toCanvas(argaliG(), flip);
+      if (name === 'dog') return toCanvas(dogG(frame || 0), flip);
       if (name === 'huddle') {
         const c = mk(72, 40), x = c.getContext('2d'), a = toCanvas(camelG(true), false), b = toCanvas(camelG(true), true);
         x.drawImage(b, 19, 0); x.drawImage(a, 0, 10); x.drawImage(a, 36, 10);

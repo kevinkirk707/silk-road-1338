@@ -471,6 +471,34 @@ body.stopview .mapwrap { display: none; }
 .b-fill { display: block; height: 100%; border-radius: .5em; }
 .b-pct { font-weight: 700; color: #ffe600; text-align: right; }
 .b-n { grid-column: 2 / 4; font-size: .55em; color: #b9b9cc; }
+
+/* Revision 7: journey strip, ready banner, hints, why box, score */
+.journey { margin-bottom: .7rem; padding-bottom: .6rem; border-bottom: 1px dashed rgba(255,255,255,.25); }
+.j-line { margin: .2rem 0 .4rem; }
+.j-line b { color: var(--place); }
+.j-row { display: flex; align-items: center; gap: 3px; flex-wrap: nowrap; font-size: .72rem; white-space: nowrap; }
+.j-end { color: var(--place); font-weight: 700; }
+.j-arrow { color: var(--prompt); font-size: 1rem; }
+.jd { flex: none; width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--place); display: inline-block; }
+.jd.past { background: var(--place); opacity: .55; }
+.jd.here { background: var(--date); border-color: var(--date); box-shadow: 0 0 8px var(--date); }
+.readybar { position: absolute; left: 50%; top: 8px; transform: translateX(-50%); max-width: 92%; line-height: 1.3; font-size: .95rem; font-weight: 700; color: #000; background: var(--vocab); padding: .35rem .8rem; border-radius: 6px; box-shadow: 0 0 12px var(--vocab); text-align: center; pointer-events: none; animation: readypulse 1.6s ease-in-out infinite; }
+.readybar[hidden] { display: none; }
+@keyframes readypulse { 50% { box-shadow: 0 0 2px var(--vocab); } }
+.choice.hint { position: relative; outline: 3px solid var(--prompt); animation: hintpulse 1s ease-in-out infinite; }
+.choice.hint::after { content: '\261C'; position: absolute; right: .7rem; top: 50%; transform: translateY(-50%); font-size: 1.6rem; color: var(--prompt); line-height: 1; }
+@keyframes hintpulse { 50% { outline-color: transparent; } }
+.why-cols { display: grid; grid-template-columns: 1fr 1fr; gap: .8rem; }
+.why-no { border-left: 4px solid #ff5a5a; padding-left: .6rem; }
+.why-yes { border-left: 4px solid var(--vocab); padding-left: .6rem; }
+@media (max-width: 560px) { .why-cols { grid-template-columns: 1fr; } }
+.achs { list-style: none; padding: 0; margin: .6rem 0; }
+.ach { padding: .3rem 0; border-bottom: 1px solid rgba(255,255,255,.1); }
+.ach.off { opacity: .6; }
+.ach.on b { color: var(--vocab); }
+.ach-pts { display: inline-block; min-width: 3.2rem; font-weight: 700; color: var(--date); }
+@media (prefers-reduced-motion: reduce) { .readybar, .choice.hint { animation: none; } }
+.jd.goal { border-radius: 2px; border-color: var(--date); }
 </style>
 </head>
 <body>
@@ -1207,6 +1235,7 @@ const NOTES = {
     `A fourteen-year-old who carries a paiza. The pass was real. Its young owner is not.`,
     `The stalls, the gate guards, and every small remark by a bystander. The facts on the ledger cards are real, and their sources are listed below.`,
     `The pictures and the sounds. The pictures were drawn for this game from what historians know about the clothes, animals, and buildings of the time. They are not evidence about the past. That includes the caravan on the title page and the view of Constantinople on the last page.`,
+    `The people that only one rank can meet, and Bori the dog. They are made for this game. The facts they share are real: post stations for the khan's officials, taxes at city gates, and Persian as a written language of Mongol government.`,
     `The five curiosities. Four are real kinds of objects from the time: a pet cricket, a chess piece, a Venetian gold coin, and a blue stone. Where each one turns up in the game is invented. The fifth is a joke.`,
     `The lines you read when you look at an animal, a well, or a building. Some of them repeat real details from Marco Polo, William of Rubruck, a merchant's handbook, and books about animals. The moment around each detail is invented.`,
     `The music and the voices. The tunes were written for this game, and each one only suggests its region. Nobody knows exactly how the music of 1338 sounded. The voices are sounds, not words.`,
@@ -1234,6 +1263,7 @@ const NOTES = {
     { use: `Curiosity in Khanbaliq: crickets kept in cages for their song since the Tang dynasty`, cite: `Taiwan Review, "Singing insects in Chinese culture"; China Daily, "Cricket fighting."`, url: `https://www.chinadaily.com.cn/a/201205/11/WS5a29f934a3101a51ddf8e08e.html` },
     { use: `Curiosity in Kashgar: chess began in India and spread west to Persia along the Silk Roads`, cite: `UNESCO Silk Roads Programme, "Traditional Strategy Games along the Silk Roads: Chess."`, url: `https://fr.unesco.org/silkroad/node/10994` },
     { use: `Curiosity in Tana: Venice first minted the gold ducat in 1284`, cite: `Deutsche Bundesbank, "The ducat of Venice"; National Gallery, London, "Ducat of Doge Giovanni Soranzo."`, url: `https://www.bundesbank.de/en/bundesbank/numismatics/selected-objects/let-this-be-given-to-you-o-christ-616358` },
+    { use: `Rank scenes: the khan's post stations gave official travelers fresh horses, food, and a bed`, cite: `Hosung Shim, "Jam system," in The Mongol World (Routledge, 2022).`, url: `https://www.taylorfrancis.com/chapters/edit/10.4324/9781315165172-30/jam-system-hosung-shim` },
     { use: `Curiosity in the Pamir: lapis lazuli from Badakhshan, ground into blue paint (ultramarine)`, cite: `AramcoWorld, "The Celestial Stone," March/April 2013.`, url: `https://archive.aramcoworld.com/issue/201302/the.celestial.stone.htm` },
     { use: `The White Stupa of Khanbaliq: finished in 1279, designed by Araniko for Kublai Khan`, cite: `University of Wisconsin-Madison Libraries, Digital Collections, "White Stupa of Miaoying Temple."`, url: `https://search.library.wisc.edu/digital/A5BJFTIWN4LZPM8J` },
     { use: `The White Stupa and Araniko`, cite: `Himalayan Art Resources, "Miaoying Temple and the White Stupa."`, url: `https://himalayanart.org/news/post.cfm?postID=251` },
@@ -1458,10 +1488,12 @@ const Engine = (function () {
 
     if (ch.kind === 'death') {
       s.deaths++; addFate(s, ch.fate);
+      if (s.dog) s.dog.mood = Math.max(0, s.dog.mood - 1);   // a lost life is hard on your dog too
       out.died = true; out.fate = ch.fate;
       return out;
     }
-    s.picks = s.picks || {}; s.picks[id] = ch.id;     // the choice that stood, for callbacks later on the road
+    s.picks = s.picks || {}; s.picks[id] = ch.id;
+    if (s.dog) s.dog.mood = Math.max(0, Math.min(3, s.dog.mood + (ch.kind === 'best' ? 1 : -1)));   // your dog does well when you choose well     // the choice that stood, for callbacks later on the road
     const c = costFor(ch, s.role);
     if (c !== null) {
       if (c === 0) out.free = true;
@@ -1797,7 +1829,11 @@ const WORLD = {
       start: { x: 9, y: 10, dir: 'up' },
       goal: `Choose who to travel with.`,
       intro: [],
+      rankEnts: [
+        { id: 'yamrider', kind: 'npc', look: 'rider2', name: `A post rider`, x: 5, y: 5, face: 'down', rank: 'envoy', lines: [`I carry the khan's letters. Your master's tablet lets his people use the khan's post stations.`, `Riders like me change horses at every station. No merchant may do that.`], gift: { silver: 2 }, giftLine: `#The khan's office gives travel money to an envoy's people. You gain 2.` }
+      ],
       ents: [
+        { id: 'stray', kind: 'prop', sprite: 'dog', x: 14, y: 6, w: 1, h: 1, name: 'A stray dog', stray: true },
         { id: 'hallA', kind: 'bld', type: 'china', x: 1, y: 1, w: 5, h: 3, name: `A market hall`, see: [`>Red posts hold up a roof of gray tiles. The corners of the roof curve up, as roofs in China often do.`] },
         { id: 'hallB', kind: 'bld', type: 'china', x: 7, y: 1, w: 4, h: 3, roof: 'blue', name: `A counting house`, see: [`>Clerks inside count goods and write lists. Every bale gets a mark before it leaves the city.`] },
         { id: 'stallA', kind: 'bld', type: 'stall', x: 14, y: 1, w: 2, h: 2, color: 'red', goods: 'rice', name: 'A grain stall', card: 'rice' },
@@ -1880,6 +1916,9 @@ const WORLD = {
         merchant: `Your ten paper notes are folded inside your coat.`,
         envoy: `Your six paper notes are folded inside your coat.`
       },
+      rankEnts: [
+        { id: 'buyer', kind: 'npc', look: 'furtrader', name: `A silk buyer`, x: 4, y: 6, face: 'down', rank: 'merchant', lines: [`I will buy one bolt of your family's silk right now, and I pay well.`, `Merchants lived on deals like this, one town at a time.`], gift: { silver: 3 }, giftLine: `#You sell one bolt of silk. You gain 3.` }
+      ],
       ents: [
         { id: 'house', kind: 'bld', type: 'china', x: 2, y: 1, w: 4, h: 3, name: `A house`, see: [`>A family lives here. Every caravan to the west passes their door.`] },
         { id: 'shop', kind: 'bld', type: 'china', x: 8, y: 1, w: 4, h: 3, roof: 'blue', name: 'The money shop', card: 'papermoney' },
@@ -1958,6 +1997,10 @@ const WORLD = {
       goal: `Choose whose advice to follow across the desert.`,
       intro: [
         `It is [[d|June 1338 CE]]. West of [[l|Shazhou]] lies the [[l|Desert of Lop]]. Three people give advice about the crossing.`
+      ],
+      rankEnts: [
+        { id: 'letterman', kind: 'npc', look: 'driver', name: `A worried driver`, x: 3, y: 6, face: 'down', rank: 'clerk', lines: [`I cannot read. Will you read my wife's letter to me?`, `Most people on this road cannot read. A person who can is worth a lot.`], gift: { silver: 1 }, giftLine: `#You read the letter aloud. The driver pays you 1.` },
+        { id: 'olddriver', kind: 'npc', look: 'supplier', name: `An old camel puller`, x: 3, y: 6, face: 'down', rank: 'laborer', lines: [`Let me show you how to check a camel's feet for cracks.`, `Nobody writes this down. Pullers learn it by doing it, and they teach it to each other.`], gift: { hearts: 1 }, giftLine: `#Your camels walk easier, and so do you. You gain 1 strength.` }
       ],
       ents: [
         { id: 'inn', kind: 'bld', type: 'china', x: 2, y: 1, w: 5, h: 3, sign: true, name: `The inn`, see: [`>Roadside inns stand about a day's journey apart on the busy trade roads. Travelers and their animals rest inside the walls.`] },
@@ -2141,6 +2184,10 @@ const WORLD = {
       intro: [
         `It is [[d|September 1338 CE]]. You walk out of the desert into [[l|Kashgar]], a busy market city.`
       ],
+      rankEnts: [
+        { id: 'taxman', kind: 'npc', look: 'officer', name: `A tax collector`, x: 3, y: 5, face: 'down', rank: 'merchant', lines: [`Every merchant pays a tax on goods at this gate. Pay up.`, `Cities on this road took a tax at almost every gate. Prices rose with every stop.`], gift: { silver: -2 }, giftLine: `#You pay a tax of 2.` },
+        { id: 'yardman', kind: 'npc', look: 'homer', name: `A puller in the yard`, x: 3, y: 5, face: 'down', rank: 'laborer', lines: [`The merchants sleep inside the inn. We sleep out here with the camels.`, `We take turns guarding the loads all night. Nobody pays us extra for it.`] }
+      ],
       ents: [
         { id: 'dome', kind: 'bld', type: 'mud', x: 2, y: 1, w: 4, h: 3, dome: true, name: 'A book shop', card: 'paper' },
         { id: 'houseB', kind: 'bld', type: 'mud', x: 13, y: 1, w: 5, h: 3, name: `A mud brick house`, see: [`>The walls are made of mud bricks that dried in the sun. A ladder leads to the flat roof.`], egg: `>A carved chess piece lies on the doorstep. Chess began in India and spread to Persia and beyond, carried by traders on these roads.` },
@@ -2268,6 +2315,10 @@ const WORLD = {
       intro: [
         `It is [[d|December 1338 CE]]. North of [[l|Urgench]] lies the open [[v|steppe]]. Winter came early, and wagons will carry the caravan across it.`
       ],
+      rankEnts: [
+        { id: 'stationman', kind: 'npc', look: 'station', name: `A station master`, x: 3, y: 6, face: 'down', rank: 'envoy', lines: [`Your master's tablet is good here. Sleep inside by the fire tonight.`, `The khan's stations fed and housed his officials for free.`], gift: { hearts: 1 }, giftLine: `#You sleep warm for once. You gain 1 strength.` },
+        { id: 'puller2', kind: 'npc', look: 'driver', name: `A tired puller`, x: 3, y: 6, face: 'down', rank: 'laborer', lines: [`In winter, the merchants ride in the wagons. We walk beside them all day.`, `My feet have walked from China. My name will not be in any book.`] }
+      ],
       ents: [
         { id: 'furs', kind: 'bld', type: 'stall', x: 2, y: 2, w: 2, h: 2, color: 'red', goods: 'furs', name: `A fur stall`, see: [`>Thick furs hang in rows. The seller shakes the snow off them every few minutes.`] },
         { id: 'furtrader', kind: 'npc', look: 'furtrader', name: 'The fur trader', x: 3, y: 4, face: 'down',
@@ -2351,6 +2402,9 @@ const WORLD = {
         clerk: `You can read and write, but not in Latin.`,
         envoy: `Among the Italian merchants, nobody even looks at your paiza.`
       },
+      rankEnts: [
+        { id: 'notary', kind: 'npc', look: 'interp', name: `A ship notary`, x: 7, y: 2, face: 'down', rank: 'clerk', lines: [`Can you read this contract for the shipping of your master's bales?`, `You find a hidden fee for every bale, and the captain crosses it out.`], gift: { silver: 2 }, giftLine: `#You save your master money. He gives you 2.` }
+      ],
       ents: [
         { id: 'houseA', kind: 'bld', type: 'stone', x: 1, y: 1, w: 4, h: 3, name: `A merchant's house`, see: [`>Merchants from Italy live upstairs. They keep their goods in the room below.`] },
         { id: 'houseB', kind: 'bld', type: 'stone', x: 14, y: 1, w: 5, h: 3, roof: 'blue', name: `A warehouse`, see: [`>Bales and sacks are stacked to the roof. A clerk at the door writes down every one.`] },
@@ -2418,6 +2472,9 @@ const WORLD = {
       goal: `Choose how to cross the mountains.`,
       intro: [
         `It is [[d|October 1338 CE]]. The south road climbs toward the [[l|Pamir Mountains]]. The air already feels thin.`
+      ],
+      rankEnts: [
+        { id: 'pherder', kind: 'npc', look: 'pguide', name: `A mountain herder`, x: 6, y: 6, face: 'down', rank: 'envoy', lines: [`A khan's tablet? Up here, nobody has heard of your khan.`, `A ruler's power is strong near his palace. Out here, it is only a piece of metal.`] }
       ],
       ents: [
         { id: 'hutA', kind: 'bld', type: 'hut', x: 1, y: 5, w: 3, h: 3, name: `A stone house`, see: [`>A bowl made from a sheep's horn sits by the door. [[p|Marco Polo]] wrote that shepherds here ate from bowls like it.`] },
@@ -2572,6 +2629,9 @@ const WORLD = {
       intro: [
         `It is [[d|March 1339 CE]]. You reach [[l|Trebizond]], a port on the Black Sea. The people here speak Greek, and you do not.`
       ],
+      rankEnts: [
+        { id: 'taxlist', kind: 'npc', look: 'helper', name: `A customs scribe`, x: 15, y: 9, face: 'down', rank: 'clerk', lines: [`The tax list is written in Persian. Many clerks across the Mongol lands used it.`, `You read the list yourself and pay only the fair rate.`], gift: { silver: 2 }, giftLine: `#You keep 2 that you would have overpaid.` }
+      ],
       ents: [
         { id: 'ship', kind: 'bld', type: 'ship', x: 10, y: 1, w: 5, h: 3, flag: 'genoa', name: 'A ship from Genoa', card: 'compass' },
         { id: 'barrels', kind: 'prop', sprite: 'barrel', x: 3, y: 4, name: `Barrels`, see: [`>These barrels came off a ship this morning. Each one has a mark that shows its owner.`] },
@@ -2652,6 +2712,14 @@ const World = (function () {
     return g;
   }
   /* 1 = blocked. People, animals, buildings, signs, and source markers block. Gates do not. */
+  /* Arrange the places for one game: add the people that only this rank meets, and take away the stray dog once it travels with you. */
+  function arrange(world, s) {
+    const role = s && !s.pre ? s.role : null, dog = !!(s && s.dog);
+    for (const m of Object.values(world.maps)) {
+      if (!m.base) m.base = m.ents.slice();
+      m.ents = m.base.filter(e => !(e.stray && dog)).concat((m.rankEnts || []).filter(e => e.rank === role));
+    }
+  }
   function grid(world, mapId) {
     const g = terrain(world, mapId);
     for (const e of world.maps[mapId].ents) if (e.kind !== 'gate') for (const [x, y] of tiles(world, e)) if (g[y] && x >= 0 && x < world.cols) g[y][x] = 1;
@@ -2662,7 +2730,7 @@ const World = (function () {
     return null;
   }
   const roleOk = (o, role) => (!o.roles || o.roles.includes(role)) && (!o.notRoles || !o.notRoles.includes(role));
-  const talks = e => !!(e.lines || e.offers || e.kind === 'source' || e.claim || e.card || e.lottery || e.sight || e.see);
+  const talks = e => !!(e.lines || e.offers || e.kind === 'source' || e.claim || e.card || e.lottery || e.sight || e.see || e.stray);
 
   /* "@role" becomes the line for this rank. Empty lines drop out. */
   function resolve(list, roleMap, role) {
@@ -2793,8 +2861,9 @@ const World = (function () {
       yield [`${id}.goal`, m.goal, 'prose'];
       for (const t of m.intro) if (t[0] !== '@') yield [`${id}.intro`, t, 'prose'];
       for (const [r, t] of Object.entries(m.introRole || {})) if (t) yield [`${id}.introRole.${r}`, t, 'prose'];
-      for (const e of m.ents) {
+      for (const e of (m.base || m.ents).concat(m.rankEnts || [])) {
         const at = `${id}.${e.id}`;
+        if (e.giftLine) yield [at + '.giftLine', e.giftLine, 'prose'];
         if (e.name) yield [at + '.name', e.name, 'name'];
         for (const t of e.lines || []) if (t[0] !== '@') yield [at + '.lines', t, 'prose'];
         if (e.as) yield [at + '.as', e.as, 'name'];
@@ -2947,7 +3016,7 @@ const World = (function () {
     return rows.map(r => r.join('')).join('\n');
   }
 
-  return {
+  return { arrange,
     STEPS, mapFor, size, tiles, terrain, grid, entAt, roleOk, talks, linesFor, introFor,
     heard, helloFor, advisers, sources, advName, asked, stamps, links, grade, ready, progress, match, seal, reopen, solve, cardsHere, held, has, offers, take, giveBack, gateRule, clearHeld,
     bfs, gateTiles, pathTo, approach, texts, reachable, validate, sketch
@@ -2967,7 +3036,7 @@ const Art = (function () {
   const T = 16, OUT = '#1b1422';
   const PW = 16, PH = 26, HY = 8;                 // a person: buffer size, and the row where the head starts
   const HATS = ['turban', 'furcap', 'furhat', 'helmet', 'plume', 'cap', 'band', 'straw', 'hood', 'scarf', 'hair', 'wide', 'boqta'];
-  const SPRITES = ['camel', 'horse', 'yak', 'donkey', 'huddle', 'argali', 'crates', 'barrel', 'well', 'sign', 'notice', 'grave', 'firepit', 'rock', 'bundle', 'table', 'cairn'];
+  const SPRITES = ['dog', 'camel', 'horse', 'yak', 'donkey', 'huddle', 'argali', 'crates', 'barrel', 'well', 'sign', 'notice', 'grave', 'firepit', 'rock', 'bundle', 'table', 'cairn'];
   const BUILDINGS = ['china', 'stall', 'mud', 'wood', 'church', 'wagon', 'cart', 'tent', 'yurt', 'hut', 'stone', 'ship', 'boat', 'stupa', 'minaret', 'caves'];
   const cache = {};
 
@@ -3229,6 +3298,19 @@ const Art = (function () {
     return g;
   }
 
+  /* A big herding dog of the steppe, original to this game. frame 0 tail up, 1 tail down (tired). */
+  function dogG(frame) {
+    const g = G(16, 12), c = '#8a6a4a', dk = '#6a4e34', lt = '#b8946a', tired = frame === 2;
+    for (const [x, far] of [[4, 0], [6, 1], [11, 0], [13, 1]]) { rect(g, x, 8, 1, 3, far ? dk : c); g.set(x, 11, '#2a1e16'); }
+    ell(g, 9, 6.6, 5, 2.6, c); ell(g, 3.6, tired ? 5.6 : 4.2, 2.6, 2.2, c); rect(g, 0, tired ? 6 : 4, 2, 2, c);
+    rect(g, 3, tired ? 3 : 1, 2, 2, dk); g.set(5, tired ? 3 : 2, dk);
+    rim(g, .22, .2);
+    g.set(0, tired ? 6 : 4, '#1a1010'); g.set(3, tired ? 5 : 3, '#1a1010'); rect(g, 6, 5, 6, 1, lt); rect(g, 5, 8, 3, 1, '#e6d8c0');
+    if (frame === 0) { g.set(14, 4, c); g.set(15, 3, c); g.set(15, 2, lt); } else { g.set(14, 7, c); g.set(15, 8, c); g.set(15, 9, dk); }
+    rect(g, 4, tired ? 7 : 6, 3, 1, '#b8322a');
+    return g;
+  }
+
   /* ---------- things ---------- */
   const THINGS = {
     /* wrapped bales, a chest, and one bolt of silk that shows its color */
@@ -3304,6 +3386,7 @@ const Art = (function () {
       if (name === 'yak') return toCanvas(yakG(), flip);
       if (name === 'donkey') return toCanvas(donkeyG(), flip);
       if (name === 'argali') return toCanvas(argaliG(), flip);
+      if (name === 'dog') return toCanvas(dogG(frame || 0), flip);
       if (name === 'huddle') {
         const c = mk(72, 40), x = c.getContext('2d'), a = toCanvas(camelG(true), false), b = toCanvas(camelG(true), true);
         x.drawImage(b, 19, 0); x.drawImage(a, 0, 10); x.drawImage(a, 36, 10);
@@ -4424,6 +4507,7 @@ const RPG = (function () {
     el.root.addEventListener('click', onClick); el.canvas.addEventListener('click', onTap);
     el.root.addEventListener('pointerdown', onPad); el.root.addEventListener('pointerup', offPad); el.root.addEventListener('pointercancel', offPad);
     showGoal(); showIdle(); layout(); petCheck();
+    W.dog = S.dog && !S.pre ? { x: m.start.x, y: m.start.y, tx: m.start.x, ty: m.start.y, fx: m.start.x, fy: m.start.y, flip: false } : null;
     Sfx.ambient(m.look.weather === 'snow' ? 'cold' : m.rows.some(r => r.indexOf('~') >= 0) ? 'water' : (m.look.base === 'sand' || m.look.night) ? 'wind' : null);
     const h = World.heard(S, mapId);
     showKeys();
@@ -4492,12 +4576,14 @@ const RPG = (function () {
       if (p.prog < 1) {
         p.fx = p.x + (p.tx - p.x) * p.prog; p.fy = p.y + (p.ty - p.y) * p.prog;
         if (W.pet) { W.pet.fx = W.pet.x + (W.pet.tx - W.pet.x) * p.prog; W.pet.fy = W.pet.y + (W.pet.ty - W.pet.y) * p.prog; }
+        if (W.dog) { W.dog.fx = W.dog.x + (W.dog.tx - W.dog.x) * p.prog; W.dog.fy = W.dog.y + (W.dog.ty - W.dog.y) * p.prog; }
         return;
       }
       const from = W.gates[p.x + ',' + p.y];
       W.carry = Math.min(.5, p.prog - 1);            // time left over goes into the next step, so walking stays even
       p.x = p.tx; p.y = p.ty; p.fx = p.x; p.fy = p.y; p.moving = false; p.prog = 0; p.step++;
       if (W.pet) { W.pet.x = W.pet.tx; W.pet.y = W.pet.ty; W.pet.fx = W.pet.x; W.pet.fy = W.pet.y; }
+      if (W.dog) { W.dog.x = W.dog.tx; W.dog.y = W.dog.ty; W.dog.fx = W.dog.x; W.dog.fy = W.dog.y; }
       const gid = W.gates[p.x + ',' + p.y];
       if (!gid) W.free = { x: p.x, y: p.y };
       showAct();
@@ -4524,6 +4610,7 @@ const RPG = (function () {
   function step(nx, ny) {
     const p = W.p;
     p.dir = nx < p.x ? 'left' : nx > p.x ? 'right' : ny < p.y ? 'up' : 'down';
+    if (W.dog) { const L = W.pet || p; W.dog.tx = L.x; W.dog.ty = L.y; if (L.x !== W.dog.x) W.dog.flip = L.x > W.dog.x; }
     if (W.pet) { W.pet.tx = p.x; W.pet.ty = p.y; if (p.x !== W.pet.x) W.pet.flip = p.x > W.pet.x; }
     p.tx = nx; p.ty = ny; p.moving = true; p.prog = W.carry || 0; W.carry = 0; W.bumps = 0; const gr = groundOf(nx, ny); Sfx.step(gr);
     if (gr === 'sand' || gr === 'snow') { W.prints.push({ x: p.x, y: p.y, dir: p.dir, t: W.t, k: W.prints.length % 2, gr }); if (W.prints.length > 40) W.prints.shift(); }
@@ -4536,10 +4623,12 @@ const RPG = (function () {
     if (!item) { W.pet = null; return; }
     if (!W.pet || W.pet.item !== item) W.pet = { item, sprite: WORLD.follows[item], x: p.x, y: p.y, tx: p.x, ty: p.y, fx: p.x, fy: p.y, flip: false };
   }
+  const DOG = { id: '_dog', kind: 'dogf', name: 'Bori', x: 0, y: 0, w: 1, h: 1 };
   function entAt(x, y) { const e = World.entAt(WORLD, W.mapId, x, y); return e ? W.byId[e.id] : null; }
   function facing() {
     const p = W.p, e = entAt(p.x + VEC[p.dir][0], p.y + VEC[p.dir][1]);
     if (e && e.kind !== 'gate' && World.talks(e)) return e;
+    if (W.dog && W.dog.x === p.x + VEC[p.dir][0] && W.dog.y === p.y + VEC[p.dir][1]) return DOG;
     const gid = W.gates[p.x + ',' + p.y];
     return gid ? W.byId[gid] : null;
   }
@@ -4603,6 +4692,15 @@ const RPG = (function () {
     if (W.pet && (W.pet.fx !== p.fx || W.pet.fy !== p.fy)) {
       const q = W.pet, img = Art.sprite(q.sprite, q.flip, 0), bob = p.moving && !calm ? Math.round(Math.sin(t / 70)) : 0;
       movers.push({ key: q.fy * T + T + .4, draw: () => { const x = Math.round(q.fx * T + 8 - img.width / 2), y = Math.round(q.fy * T + T - img.height + 1); shadow(c, x + (img.width >> 1), y + img.height - 2, 22); c.drawImage(img, x, y + bob); } });
+      movers.sort((a, b) => a.key - b.key);
+    }
+    if (W.dog && (W.dog.fx !== p.fx || W.dog.fy !== p.fy)) {
+      const q = W.dog, mood = (H.state().dog || {}).mood, tired = mood <= 1, img = Art.sprite('dog', q.flip, tired ? 2 : (p.moving && !calm && ((t / 140) | 0) % 2) ? 1 : 0);
+      movers.push({ key: q.fy * T + T + .3, draw: () => { const x = Math.round(q.fx * T + 8 - img.width / 2), y = Math.round(q.fy * T + T - img.height + 1);
+        shadow(c, x + (img.width >> 1), y + img.height - 2, 12); c.drawImage(img, x, y);
+        if (!calm && (t % 7000) < 1400) { c.fillStyle = mood >= 3 ? '#ff4d8a' : tired ? '#7fc8ff' : 'rgba(0,0,0,0)'; const hx = x + (q.flip ? 3 : img.width - 6), hy = y - 6 - Math.round((t % 7000) / 400);
+          if (mood >= 3) { c.fillRect(hx, hy, 2, 2); c.fillRect(hx + 3, hy, 2, 2); c.fillRect(hx, hy + 2, 5, 1); c.fillRect(hx + 1, hy + 3, 3, 1); c.fillRect(hx + 2, hy + 4, 1, 1); }
+          else if (tired) { c.fillRect(hx + 1, hy, 1, 1); c.fillRect(hx, hy + 1, 3, 2); } } } });
       movers.sort((a, b) => a.key - b.key);
     }
     for (const s of W.statics) {
@@ -4727,8 +4825,22 @@ const RPG = (function () {
       if (pr.ln[1]) steps += step(pr.ln[0] === pr.ln[1], `Match each real source. <b>${pr.ln[0]} of ${pr.ln[1]}</b>`);
       steps += step(false, H.fmt(W.m.goal));
     }
-    el.goal.innerHTML = `<p class="label">Goal</p><ol class="steps${rdy && !S.pre ? ' ready' : ''}">${steps}</ol>${carry.length ? `<p class="carry">You carry: <b>${carry.join(', ')}</b></p>` : ''}${W.touch ? '' : '<p class="carry">Lost? Press <kbd>G</kbd> to walk to your next step.</p>'}`;
+    let bar = el.screen.querySelector('.readybar');
+    if (!bar) { bar = document.createElement('div'); bar.className = 'readybar'; bar.setAttribute('role', 'status'); el.screen.appendChild(bar); }
+    bar.hidden = !(rdy && !S.pre); bar.textContent = 'Ready! Walk into a glowing exit to choose your way on. The road goes on west.';
+    el.goal.innerHTML = journeyStrip() + `<p class="label">Goal here</p><ol class="steps${rdy && !S.pre ? ' ready' : ''}">${steps}</ol>${carry.length ? `<p class="carry">You carry: <b>${carry.join(', ')}</b></p>` : ''}${W.touch ? '' : '<p class="carry">Lost? Press <kbd>G</kbd> to walk to your next step.</p>'}`;
   }
+  /* where you are on the whole road: Khanbaliq on the right, Constantinople on the left, as on a map */
+  function journeyStrip() {
+    const S = H.state(), route = S.route, P = STORY.places, scs = E2 => E2.map(id => STORY.scenes[id].place);
+    const list = [...new Set(scs(Engine.COMMON).concat(['kashgar'], route ? scs(Engine.BRANCH[route]) : ['?1', '?2', '?3'], ['constantinople']))];
+    const here = STORY.scenes[W.sceneId].place, at = list.indexOf(here);
+    const name = id => P[id] ? P[id].name : 'Not chosen yet';
+    const dots = list.map((id, i) => `<span class="jd ${i < at ? 'past' : i === at ? 'here' : ''}${id === 'constantinople' ? ' goal' : ''}" title="${esc(name(id))}"></span>`).reverse().join('');
+    return `<div class="journey"><p class="label">Your journey</p><p class="j-line" data-say>Travel <b>west</b> to <b>Constantinople</b>. You are at stop ${at + 1} of ${list.length}: ${esc(name(here))}.</p>
+      <div class="j-row" aria-hidden="true"><span class="j-end">Constantinople</span><span class="j-arrow">◀</span>${dots}<span class="j-end">Khanbaliq</span></div></div>`;
+  }
+
   /* the controls, as pictures of keys on the picture itself, until the first source is stamped */
   function showKeys() {
     const S = H.state(), k = $('#rpg-keys'); if (!k) return;
@@ -4825,6 +4937,31 @@ const RPG = (function () {
     if (e.kind === 'npc') e.dir = BACK[W.p.dir];
     if (S.pre) { if (e.lottery) { W.path = []; W.goal = null; return H.lottery(); } return say(['#' + WORLD.pre], null, endDlg); }
     if (e.kind === 'source') return readSource(e);
+    if (e.kind === 'dogf') {
+      const md = (S.dog || {}).mood, line = md >= 3 ? '>Bori wags his whole body. He is happy, and so are you.' : md === 2 ? '>Bori leans against your leg. He is a little tired.' : md === 1 ? '>Bori is thin and tired. Careful choices would help him.' : '>Bori limps beside you. He needs you to choose well.';
+      Sfx.play('look'); return say([line], null, endDlg);
+    }
+    if (e.stray) {
+      Sfx.play('look');
+      return say(['>A thin dog sniffs at your bag. It smells your bread.'], null, () => ask('Share your bread with the dog?', [
+        { label: 'Yes, share my bread.', run: () => { S.dog = { name: 'Bori', mood: 2 }; H.changed(); Sfx.play('pick');
+          W.ents = W.ents.filter(x => x !== e); W.statics = W.statics.filter(x => x.e !== e); delete W.byId[e.id];
+          W.dog = { x: e.x, y: e.y, tx: e.x, ty: e.y, fx: e.x, fy: e.y, flip: false };
+          say(['>The dog eats the bread and wags its whole body. You name him Bori. He follows you now.', '#Bori does well when you choose well. Careless choices make him tired.'], null, endDlg); } },
+        { label: 'Not now.', quiet: true, run: endDlg }]));
+    }
+    if (e.rank) {
+      const gk = 'g_' + W.mapId + '.' + e.id, first = !S.flags[gk];
+      const lines = (first ? ['#Only ' + (/^[aeiou]/i.test(STORY.roles[S.role].title) ? 'an ' : 'a ') + STORY.roles[S.role].title.toLowerCase() + ' meets this person. Your rank shapes your road.'] : []).concat(e.lines);
+      return say(lines, e, () => {
+        if (!first) return endDlg();
+        S.flags[gk] = true;
+        if (e.gift) { if (e.gift.silver) S.silver = Math.max(0, S.silver + e.gift.silver); if (e.gift.hearts) S.hearts = Math.min(Engine.MAX_HEARTS, S.hearts + e.gift.hearts); Sfx.play(e.gift.silver < 0 ? 'wrong' : 'pick'); }
+        H.changed();
+        if (e.giftLine) return say([e.giftLine], null, endDlg);
+        endDlg();
+      });
+    }
     if (e.claim) return meet(e);
     if (e.recall) {
       const k = Object.keys(e.recall).find(k => { const [sc, c] = k.split('.'); return (S.picks || {})[sc] === c; }), h = World.heard(S, W.mapId);
@@ -4852,6 +4989,8 @@ const RPG = (function () {
     if (World.ready(WORLD, S, W.mapId)) for (const o of World.offers(WORLD, S, e)) opts.push({ label: o.label, run: () => take(e, o) });
     opts.push({ label: 'Leave', quiet: true, run: endDlg });
     ask('Pick a question to ask.', opts, { head: World.advName(e), focus: true, foot: st ? 'Your stamp: ' + stampText(e, st) : '' });
+    const bq = (e.best || []).find(q => !a[q]);
+    if (bq) { const shown = W.dlg; clearTimeout(W.hintT); W.hintT = setTimeout(() => { if (W && W.dlg === shown) { const b = el.dlg.querySelector(`[data-rpg="opt"][data-i="${qs.indexOf(bq)}"]`); if (b) { b.classList.add('hint'); b.setAttribute('title', 'Try this question first.'); } } }, 9000); }
   }
   function verdict(e) {
     ask('Do you trust this source?', [
@@ -5070,7 +5209,7 @@ const RPG = (function () {
   function goNext() {
     if (W.dlg || W.over) return;
     const e = nextGoal();
-    if (!e) { say(['#You have judged every source here. Now choose a way to go on. The glowing paths and doors show your choices.'], null, endDlg); return; }
+    if (!e) { say(['#You have judged every source here. Now make your choice: walk into one of the glowing exits. Each exit is a different choice, and the road goes on west.'], null, endDlg); return; }
     walkTo(e.x, e.y);
   }
   function walkTo(tx, ty, inTile) {
@@ -5398,7 +5537,53 @@ const RPG = (function () {
       <h2 class="over-h" data-say>You were born ${/^[aeiou]/i.test(r.title) ? 'an' : 'a'} ${esc(r.title.toLowerCase())}.</h2>
       <p class="rank" data-say>${esc(r.rankName)}</p>
       <div data-say><p>${fmt(r.story)}</p><p>${fmt(r.start)}</p></div>
-      <p class="fair" data-say>${fmt(STORY.intro.fair)}</p></section>`;
+      <p class="fair" data-say>${fmt(STORY.intro.fair)}</p>
+      <section class="box goalbox"><h2>Your goal</h2><p data-say>Travel <b>west</b> across Asia, from Khanbaliq to <b>Constantinople</b>, and stay alive. In each place, judge every source, then walk into a glowing exit to choose your way on.</p></section></section>`;
+  }
+  /* Why did I die? Your choice next to the strongest one, and which sources pointed where. */
+  function whyBox(o, sc, ch, sound) {
+    if (sound) return '';
+    const best = sc.choices.find(c => c.kind === 'best'), adv = World.advisers(WORLD, World.mapFor(WORLD, o.scene));
+    const names = t => adv.filter(e => !!e.trust === t).map(e => esc(World.advName(e))).join(', ');
+    return `<section class="box why"><h2>Why did I die?</h2><div class="why-cols">
+      <div class="why-no"><p class="label">You chose</p><p data-say>${fmt(ch.text)}</p>${names(false) ? `<p class="fine" data-say>Sources that did not deserve your trust: ${names(false)}.</p>` : ''}</div>
+      <div class="why-yes"><p class="label">The strongest choice</p><p data-say>${fmt(best.text)}</p>${names(true) ? `<p class="fine" data-say>Sources that deserved your trust: ${names(true)}.</p>` : ''}</div></div></section>`;
+  }
+  /* Bori the dog, at the end of the road */
+  function boriBox() {
+    if (!S.dog) return `<section class="box"><h2>A friend you missed</h2><p data-say>A hungry dog waited near the start in Khanbaliq. Next time, share your bread with him.</p></section>`;
+    const m = S.dog.mood, t = m >= 3 ? 'Bori runs ahead of you, strong and happy. Your careful choices kept him healthy the whole way.' : m === 2 ? 'Bori made it with you. He is tired but well.' : m === 1 ? 'Bori made it, thin and tired. Careless choices on the road were hard on him.' : 'Bori limps in beside you. He stayed with you anyway, but your choices nearly wore him out.';
+    return `<section class="box bori"><h2>Bori the dog</h2><p data-say>${t}</p></section>`;
+  }
+  /* Points and achievements. Achievements give bonus points. The score is not in the travel code. */
+  const ACH = [
+    { id: 'alive', name: 'One life', how: 'Finish without losing a life.', pts: 50, got: (d) => S.deaths === 0 },
+    { id: 'judge', name: 'Sharp judge', how: 'Stamp every source right on the first try.', pts: 40, got: d => d.stamps.seen > 0 && d.stamps.right === d.stamps.seen },
+    { id: 'match', name: 'Source detective', how: 'Match every real source on the first try.', pts: 30, got: d => d.links.seen > 0 && d.links.right === d.links.seen },
+    { id: 'choose', name: 'Wise traveler', how: 'Make every decision right on the first try.', pts: 60, got: d => d.items.some(i => i.faced) && d.items.filter(i => i.faced).every(i => i.ok) },
+    { id: 'et', name: 'Strong argument', how: 'Get all three exit ticket parts on the first try.', pts: 30, got: () => S.et.length === 3 && S.et.every(Boolean) },
+    { id: 'eggs', name: 'Curious mind', how: 'Find all 5 curiosities.', pts: 25, got: () => (S.eggs || []).length >= 5 },
+    { id: 'bori', name: 'Best friend', how: 'Bring Bori the dog to the end happy and healthy.', pts: 30, got: () => S.dog && S.dog.mood >= 2 },
+    { id: 'rank', name: 'Your own road', how: 'Meet every person that only your rank can meet.', pts: 20, got: () => { const mine = rankPeople(S.role, S.route); return mine.length > 0 && mine.every(k => S.flags['g_' + k]); } },
+    { id: 'roads', name: 'Both roads', how: 'Finish once by the north road and once by the south road.', pts: 40, got: () => past().roads.N && past().roads.S },
+    { id: 'ranks', name: 'Every rank', how: 'Finish the game as all four ranks.', pts: 60, got: () => E.ROLE_ORDER.every(r => past().ranks[r]) }
+  ];
+  function rankPeople(role, route) {
+    const maps = E.COMMON.concat(['fork'], route ? E.BRANCH[route] : []).map(id => World.mapFor(WORLD, id));
+    return [...new Set(maps)].flatMap(m => (WORLD.maps[m].rankEnts || []).filter(e => e.rank === role).map(e => m + '.' + e.id));
+  }
+  function past() { let p = null; try { p = JSON.parse(localStorage.getItem('silk1338-past') || 'null'); } catch (e) { /* storage blocked */ } return p || { roads: {}, ranks: {} }; }
+  function remember() { if (S.ended !== 'arrived') return; try { const p = past(); if (S.route) p.roads[S.route] = 1; p.ranks[S.role] = 1; localStorage.setItem('silk1338-past', JSON.stringify(p)); } catch (e) { /* storage blocked */ } }
+  function scoreBox(code) {
+    const d = E.decode(STORY, WORLD, code); if (!d) return '';
+    remember();
+    const dec = d.items.filter(i => i.ok).length, base = dec * 10 + d.stamps.right * 5 + d.links.right * 5;
+    const got = ACH.filter(a => a.got(d)), bonus = got.reduce((n, a) => n + a.pts, 0);
+    const li = a => { const on = got.includes(a); return `<li class="ach ${on ? 'on' : 'off'}"><span class="ach-pts">+${a.pts}</span><b>${esc(a.name)}.</b> <span data-say>${on ? 'Earned.' : esc(a.how)}</span></li>`; };
+    return `<section class="box score"><h2>Your score: ${base + bonus} points</h2>
+      <p data-say>You earned ${base} points on the road: 10 for each decision right on the first try, and 5 for each source you stamped or matched right. Achievements added ${bonus} bonus points.</p>
+      <ul class="achs">${ACH.map(li).join('')}</ul>
+      <p class="fine">Your teacher reads your travel code, not this score.</p></section>`;
   }
   function cerCard(sc, miss, ok) {
     return `<section class="box cer ${ok ? 'ok' : 'no'}"><h2>${ok ? 'Why this choice was sound' : 'What the evidence showed'}</h2>
@@ -5555,6 +5740,7 @@ const RPG = (function () {
       const miss = sound ? `Your choice was sound. You had too little silver to pay for it, and the work took strength that you no longer had.` : sc.miss[ch.id];
       return `${whereLine(sc.place, sc.date)}<h1 class="h death" data-say>${esc(curly(f.line))}</h1>
         <div class="read" data-say>${paras(f.text)}</div>
+        ${whyBox(o, sc, ch, sound)}
         ${cerCard(sc, (o.review || []).some(x => x.g === 0) ? null : miss, sound)}
         ${reviewHtml(o.review, true)}
         ${realBox({ text: f.real, source: f.source, source2: f.source2, sourceText: f.sourceText })}
@@ -5595,6 +5781,8 @@ const RPG = (function () {
         <h1 class="h ${arrived ? 'win' : ''}">${arrived ? 'You crossed Asia.' : 'You stopped at Kashgar.'}</h1>
         <p class="read" data-say>${arrived ? `You needed ${plural(S.deaths + 1, 'life', 'lives')} to make a journey that real people had to make with one.` : `Most real traders did the same. The road west is still there when you want it.`}</p>
         ${codeBox(code, 'Final travel code for your teacher')}
+        ${boriBox()}
+        ${scoreBox(code)}
         ${statLine(` · ${S.route === 'N' ? 'North road' : S.route === 'S' ? 'South road' : 'To Kashgar'}`)}
         <h2 class="label">Decisions, first try</h2>
         <div class="scroll"><table><tbody>${rows}</tbody></table></div>
@@ -5708,6 +5896,7 @@ const RPG = (function () {
 
   /* ---------- render ---------- */
   function render(keepScroll) {
+    World.arrange(WORLD, S);
     stopSpeaking(); closeSheet(); RPG.unmount();
     stage.innerHTML = views[V.name]();
     const ex = exploring();

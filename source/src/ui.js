@@ -260,7 +260,53 @@
       <h2 class="over-h" data-say>You were born ${/^[aeiou]/i.test(r.title) ? 'an' : 'a'} ${esc(r.title.toLowerCase())}.</h2>
       <p class="rank" data-say>${esc(r.rankName)}</p>
       <div data-say><p>${fmt(r.story)}</p><p>${fmt(r.start)}</p></div>
-      <p class="fair" data-say>${fmt(STORY.intro.fair)}</p></section>`;
+      <p class="fair" data-say>${fmt(STORY.intro.fair)}</p>
+      <section class="box goalbox"><h2>Your goal</h2><p data-say>Travel <b>west</b> across Asia, from Khanbaliq to <b>Constantinople</b>, and stay alive. In each place, judge every source, then walk into a glowing exit to choose your way on.</p></section></section>`;
+  }
+  /* Why did I die? Your choice next to the strongest one, and which sources pointed where. */
+  function whyBox(o, sc, ch, sound) {
+    if (sound) return '';
+    const best = sc.choices.find(c => c.kind === 'best'), adv = World.advisers(WORLD, World.mapFor(WORLD, o.scene));
+    const names = t => adv.filter(e => !!e.trust === t).map(e => esc(World.advName(e))).join(', ');
+    return `<section class="box why"><h2>Why did I die?</h2><div class="why-cols">
+      <div class="why-no"><p class="label">You chose</p><p data-say>${fmt(ch.text)}</p>${names(false) ? `<p class="fine" data-say>Sources that did not deserve your trust: ${names(false)}.</p>` : ''}</div>
+      <div class="why-yes"><p class="label">The strongest choice</p><p data-say>${fmt(best.text)}</p>${names(true) ? `<p class="fine" data-say>Sources that deserved your trust: ${names(true)}.</p>` : ''}</div></div></section>`;
+  }
+  /* Bori the dog, at the end of the road */
+  function boriBox() {
+    if (!S.dog) return `<section class="box"><h2>A friend you missed</h2><p data-say>A hungry dog waited near the start in Khanbaliq. Next time, share your bread with him.</p></section>`;
+    const m = S.dog.mood, t = m >= 3 ? 'Bori runs ahead of you, strong and happy. Your careful choices kept him healthy the whole way.' : m === 2 ? 'Bori made it with you. He is tired but well.' : m === 1 ? 'Bori made it, thin and tired. Careless choices on the road were hard on him.' : 'Bori limps in beside you. He stayed with you anyway, but your choices nearly wore him out.';
+    return `<section class="box bori"><h2>Bori the dog</h2><p data-say>${t}</p></section>`;
+  }
+  /* Points and achievements. Achievements give bonus points. The score is not in the travel code. */
+  const ACH = [
+    { id: 'alive', name: 'One life', how: 'Finish without losing a life.', pts: 50, got: (d) => S.deaths === 0 },
+    { id: 'judge', name: 'Sharp judge', how: 'Stamp every source right on the first try.', pts: 40, got: d => d.stamps.seen > 0 && d.stamps.right === d.stamps.seen },
+    { id: 'match', name: 'Source detective', how: 'Match every real source on the first try.', pts: 30, got: d => d.links.seen > 0 && d.links.right === d.links.seen },
+    { id: 'choose', name: 'Wise traveler', how: 'Make every decision right on the first try.', pts: 60, got: d => d.items.some(i => i.faced) && d.items.filter(i => i.faced).every(i => i.ok) },
+    { id: 'et', name: 'Strong argument', how: 'Get all three exit ticket parts on the first try.', pts: 30, got: () => S.et.length === 3 && S.et.every(Boolean) },
+    { id: 'eggs', name: 'Curious mind', how: 'Find all 5 curiosities.', pts: 25, got: () => (S.eggs || []).length >= 5 },
+    { id: 'bori', name: 'Best friend', how: 'Bring Bori the dog to the end happy and healthy.', pts: 30, got: () => S.dog && S.dog.mood >= 2 },
+    { id: 'rank', name: 'Your own road', how: 'Meet every person that only your rank can meet.', pts: 20, got: () => { const mine = rankPeople(S.role, S.route); return mine.length > 0 && mine.every(k => S.flags['g_' + k]); } },
+    { id: 'roads', name: 'Both roads', how: 'Finish once by the north road and once by the south road.', pts: 40, got: () => past().roads.N && past().roads.S },
+    { id: 'ranks', name: 'Every rank', how: 'Finish the game as all four ranks.', pts: 60, got: () => E.ROLE_ORDER.every(r => past().ranks[r]) }
+  ];
+  function rankPeople(role, route) {
+    const maps = E.COMMON.concat(['fork'], route ? E.BRANCH[route] : []).map(id => World.mapFor(WORLD, id));
+    return [...new Set(maps)].flatMap(m => (WORLD.maps[m].rankEnts || []).filter(e => e.rank === role).map(e => m + '.' + e.id));
+  }
+  function past() { let p = null; try { p = JSON.parse(localStorage.getItem('silk1338-past') || 'null'); } catch (e) { /* storage blocked */ } return p || { roads: {}, ranks: {} }; }
+  function remember() { if (S.ended !== 'arrived') return; try { const p = past(); if (S.route) p.roads[S.route] = 1; p.ranks[S.role] = 1; localStorage.setItem('silk1338-past', JSON.stringify(p)); } catch (e) { /* storage blocked */ } }
+  function scoreBox(code) {
+    const d = E.decode(STORY, WORLD, code); if (!d) return '';
+    remember();
+    const dec = d.items.filter(i => i.ok).length, base = dec * 10 + d.stamps.right * 5 + d.links.right * 5;
+    const got = ACH.filter(a => a.got(d)), bonus = got.reduce((n, a) => n + a.pts, 0);
+    const li = a => { const on = got.includes(a); return `<li class="ach ${on ? 'on' : 'off'}"><span class="ach-pts">+${a.pts}</span><b>${esc(a.name)}.</b> <span data-say>${on ? 'Earned.' : esc(a.how)}</span></li>`; };
+    return `<section class="box score"><h2>Your score: ${base + bonus} points</h2>
+      <p data-say>You earned ${base} points on the road: 10 for each decision right on the first try, and 5 for each source you stamped or matched right. Achievements added ${bonus} bonus points.</p>
+      <ul class="achs">${ACH.map(li).join('')}</ul>
+      <p class="fine">Your teacher reads your travel code, not this score.</p></section>`;
   }
   function cerCard(sc, miss, ok) {
     return `<section class="box cer ${ok ? 'ok' : 'no'}"><h2>${ok ? 'Why this choice was sound' : 'What the evidence showed'}</h2>
@@ -417,6 +463,7 @@
       const miss = sound ? `Your choice was sound. You had too little silver to pay for it, and the work took strength that you no longer had.` : sc.miss[ch.id];
       return `${whereLine(sc.place, sc.date)}<h1 class="h death" data-say>${esc(curly(f.line))}</h1>
         <div class="read" data-say>${paras(f.text)}</div>
+        ${whyBox(o, sc, ch, sound)}
         ${cerCard(sc, (o.review || []).some(x => x.g === 0) ? null : miss, sound)}
         ${reviewHtml(o.review, true)}
         ${realBox({ text: f.real, source: f.source, source2: f.source2, sourceText: f.sourceText })}
@@ -457,6 +504,8 @@
         <h1 class="h ${arrived ? 'win' : ''}">${arrived ? 'You crossed Asia.' : 'You stopped at Kashgar.'}</h1>
         <p class="read" data-say>${arrived ? `You needed ${plural(S.deaths + 1, 'life', 'lives')} to make a journey that real people had to make with one.` : `Most real traders did the same. The road west is still there when you want it.`}</p>
         ${codeBox(code, 'Final travel code for your teacher')}
+        ${boriBox()}
+        ${scoreBox(code)}
         ${statLine(` · ${S.route === 'N' ? 'North road' : S.route === 'S' ? 'South road' : 'To Kashgar'}`)}
         <h2 class="label">Decisions, first try</h2>
         <div class="scroll"><table><tbody>${rows}</tbody></table></div>
@@ -570,6 +619,7 @@
 
   /* ---------- render ---------- */
   function render(keepScroll) {
+    World.arrange(WORLD, S);
     stopSpeaking(); closeSheet(); RPG.unmount();
     stage.innerHTML = views[V.name]();
     const ex = exploring();

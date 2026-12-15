@@ -64,6 +64,7 @@ const RPG = (function () {
     el.root.addEventListener('click', onClick); el.canvas.addEventListener('click', onTap);
     el.root.addEventListener('pointerdown', onPad); el.root.addEventListener('pointerup', offPad); el.root.addEventListener('pointercancel', offPad);
     showGoal(); showIdle(); layout(); petCheck();
+    W.dog = S.dog && !S.pre ? { x: m.start.x, y: m.start.y, tx: m.start.x, ty: m.start.y, fx: m.start.x, fy: m.start.y, flip: false } : null;
     Sfx.ambient(m.look.weather === 'snow' ? 'cold' : m.rows.some(r => r.indexOf('~') >= 0) ? 'water' : (m.look.base === 'sand' || m.look.night) ? 'wind' : null);
     const h = World.heard(S, mapId);
     showKeys();
@@ -132,12 +133,14 @@ const RPG = (function () {
       if (p.prog < 1) {
         p.fx = p.x + (p.tx - p.x) * p.prog; p.fy = p.y + (p.ty - p.y) * p.prog;
         if (W.pet) { W.pet.fx = W.pet.x + (W.pet.tx - W.pet.x) * p.prog; W.pet.fy = W.pet.y + (W.pet.ty - W.pet.y) * p.prog; }
+        if (W.dog) { W.dog.fx = W.dog.x + (W.dog.tx - W.dog.x) * p.prog; W.dog.fy = W.dog.y + (W.dog.ty - W.dog.y) * p.prog; }
         return;
       }
       const from = W.gates[p.x + ',' + p.y];
       W.carry = Math.min(.5, p.prog - 1);            // time left over goes into the next step, so walking stays even
       p.x = p.tx; p.y = p.ty; p.fx = p.x; p.fy = p.y; p.moving = false; p.prog = 0; p.step++;
       if (W.pet) { W.pet.x = W.pet.tx; W.pet.y = W.pet.ty; W.pet.fx = W.pet.x; W.pet.fy = W.pet.y; }
+      if (W.dog) { W.dog.x = W.dog.tx; W.dog.y = W.dog.ty; W.dog.fx = W.dog.x; W.dog.fy = W.dog.y; }
       const gid = W.gates[p.x + ',' + p.y];
       if (!gid) W.free = { x: p.x, y: p.y };
       showAct();
@@ -164,6 +167,7 @@ const RPG = (function () {
   function step(nx, ny) {
     const p = W.p;
     p.dir = nx < p.x ? 'left' : nx > p.x ? 'right' : ny < p.y ? 'up' : 'down';
+    if (W.dog) { const L = W.pet || p; W.dog.tx = L.x; W.dog.ty = L.y; if (L.x !== W.dog.x) W.dog.flip = L.x > W.dog.x; }
     if (W.pet) { W.pet.tx = p.x; W.pet.ty = p.y; if (p.x !== W.pet.x) W.pet.flip = p.x > W.pet.x; }
     p.tx = nx; p.ty = ny; p.moving = true; p.prog = W.carry || 0; W.carry = 0; W.bumps = 0; const gr = groundOf(nx, ny); Sfx.step(gr);
     if (gr === 'sand' || gr === 'snow') { W.prints.push({ x: p.x, y: p.y, dir: p.dir, t: W.t, k: W.prints.length % 2, gr }); if (W.prints.length > 40) W.prints.shift(); }
@@ -176,10 +180,12 @@ const RPG = (function () {
     if (!item) { W.pet = null; return; }
     if (!W.pet || W.pet.item !== item) W.pet = { item, sprite: WORLD.follows[item], x: p.x, y: p.y, tx: p.x, ty: p.y, fx: p.x, fy: p.y, flip: false };
   }
+  const DOG = { id: '_dog', kind: 'dogf', name: 'Bori', x: 0, y: 0, w: 1, h: 1 };
   function entAt(x, y) { const e = World.entAt(WORLD, W.mapId, x, y); return e ? W.byId[e.id] : null; }
   function facing() {
     const p = W.p, e = entAt(p.x + VEC[p.dir][0], p.y + VEC[p.dir][1]);
     if (e && e.kind !== 'gate' && World.talks(e)) return e;
+    if (W.dog && W.dog.x === p.x + VEC[p.dir][0] && W.dog.y === p.y + VEC[p.dir][1]) return DOG;
     const gid = W.gates[p.x + ',' + p.y];
     return gid ? W.byId[gid] : null;
   }
@@ -243,6 +249,15 @@ const RPG = (function () {
     if (W.pet && (W.pet.fx !== p.fx || W.pet.fy !== p.fy)) {
       const q = W.pet, img = Art.sprite(q.sprite, q.flip, 0), bob = p.moving && !calm ? Math.round(Math.sin(t / 70)) : 0;
       movers.push({ key: q.fy * T + T + .4, draw: () => { const x = Math.round(q.fx * T + 8 - img.width / 2), y = Math.round(q.fy * T + T - img.height + 1); shadow(c, x + (img.width >> 1), y + img.height - 2, 22); c.drawImage(img, x, y + bob); } });
+      movers.sort((a, b) => a.key - b.key);
+    }
+    if (W.dog && (W.dog.fx !== p.fx || W.dog.fy !== p.fy)) {
+      const q = W.dog, mood = (H.state().dog || {}).mood, tired = mood <= 1, img = Art.sprite('dog', q.flip, tired ? 2 : (p.moving && !calm && ((t / 140) | 0) % 2) ? 1 : 0);
+      movers.push({ key: q.fy * T + T + .3, draw: () => { const x = Math.round(q.fx * T + 8 - img.width / 2), y = Math.round(q.fy * T + T - img.height + 1);
+        shadow(c, x + (img.width >> 1), y + img.height - 2, 12); c.drawImage(img, x, y);
+        if (!calm && (t % 7000) < 1400) { c.fillStyle = mood >= 3 ? '#ff4d8a' : tired ? '#7fc8ff' : 'rgba(0,0,0,0)'; const hx = x + (q.flip ? 3 : img.width - 6), hy = y - 6 - Math.round((t % 7000) / 400);
+          if (mood >= 3) { c.fillRect(hx, hy, 2, 2); c.fillRect(hx + 3, hy, 2, 2); c.fillRect(hx, hy + 2, 5, 1); c.fillRect(hx + 1, hy + 3, 3, 1); c.fillRect(hx + 2, hy + 4, 1, 1); }
+          else if (tired) { c.fillRect(hx + 1, hy, 1, 1); c.fillRect(hx, hy + 1, 3, 2); } } } });
       movers.sort((a, b) => a.key - b.key);
     }
     for (const s of W.statics) {
@@ -367,8 +382,22 @@ const RPG = (function () {
       if (pr.ln[1]) steps += step(pr.ln[0] === pr.ln[1], `Match each real source. <b>${pr.ln[0]} of ${pr.ln[1]}</b>`);
       steps += step(false, H.fmt(W.m.goal));
     }
-    el.goal.innerHTML = `<p class="label">Goal</p><ol class="steps${rdy && !S.pre ? ' ready' : ''}">${steps}</ol>${carry.length ? `<p class="carry">You carry: <b>${carry.join(', ')}</b></p>` : ''}${W.touch ? '' : '<p class="carry">Lost? Press <kbd>G</kbd> to walk to your next step.</p>'}`;
+    let bar = el.screen.querySelector('.readybar');
+    if (!bar) { bar = document.createElement('div'); bar.className = 'readybar'; bar.setAttribute('role', 'status'); el.screen.appendChild(bar); }
+    bar.hidden = !(rdy && !S.pre); bar.textContent = 'Ready! Walk into a glowing exit to choose your way on. The road goes on west.';
+    el.goal.innerHTML = journeyStrip() + `<p class="label">Goal here</p><ol class="steps${rdy && !S.pre ? ' ready' : ''}">${steps}</ol>${carry.length ? `<p class="carry">You carry: <b>${carry.join(', ')}</b></p>` : ''}${W.touch ? '' : '<p class="carry">Lost? Press <kbd>G</kbd> to walk to your next step.</p>'}`;
   }
+  /* where you are on the whole road: Khanbaliq on the right, Constantinople on the left, as on a map */
+  function journeyStrip() {
+    const S = H.state(), route = S.route, P = STORY.places, scs = E2 => E2.map(id => STORY.scenes[id].place);
+    const list = [...new Set(scs(Engine.COMMON).concat(['kashgar'], route ? scs(Engine.BRANCH[route]) : ['?1', '?2', '?3'], ['constantinople']))];
+    const here = STORY.scenes[W.sceneId].place, at = list.indexOf(here);
+    const name = id => P[id] ? P[id].name : 'Not chosen yet';
+    const dots = list.map((id, i) => `<span class="jd ${i < at ? 'past' : i === at ? 'here' : ''}${id === 'constantinople' ? ' goal' : ''}" title="${esc(name(id))}"></span>`).reverse().join('');
+    return `<div class="journey"><p class="label">Your journey</p><p class="j-line" data-say>Travel <b>west</b> to <b>Constantinople</b>. You are at stop ${at + 1} of ${list.length}: ${esc(name(here))}.</p>
+      <div class="j-row" aria-hidden="true"><span class="j-end">Constantinople</span><span class="j-arrow">◀</span>${dots}<span class="j-end">Khanbaliq</span></div></div>`;
+  }
+
   /* the controls, as pictures of keys on the picture itself, until the first source is stamped */
   function showKeys() {
     const S = H.state(), k = $('#rpg-keys'); if (!k) return;
@@ -465,6 +494,31 @@ const RPG = (function () {
     if (e.kind === 'npc') e.dir = BACK[W.p.dir];
     if (S.pre) { if (e.lottery) { W.path = []; W.goal = null; return H.lottery(); } return say(['#' + WORLD.pre], null, endDlg); }
     if (e.kind === 'source') return readSource(e);
+    if (e.kind === 'dogf') {
+      const md = (S.dog || {}).mood, line = md >= 3 ? '>Bori wags his whole body. He is happy, and so are you.' : md === 2 ? '>Bori leans against your leg. He is a little tired.' : md === 1 ? '>Bori is thin and tired. Careful choices would help him.' : '>Bori limps beside you. He needs you to choose well.';
+      Sfx.play('look'); return say([line], null, endDlg);
+    }
+    if (e.stray) {
+      Sfx.play('look');
+      return say(['>A thin dog sniffs at your bag. It smells your bread.'], null, () => ask('Share your bread with the dog?', [
+        { label: 'Yes, share my bread.', run: () => { S.dog = { name: 'Bori', mood: 2 }; H.changed(); Sfx.play('pick');
+          W.ents = W.ents.filter(x => x !== e); W.statics = W.statics.filter(x => x.e !== e); delete W.byId[e.id];
+          W.dog = { x: e.x, y: e.y, tx: e.x, ty: e.y, fx: e.x, fy: e.y, flip: false };
+          say(['>The dog eats the bread and wags its whole body. You name him Bori. He follows you now.', '#Bori does well when you choose well. Careless choices make him tired.'], null, endDlg); } },
+        { label: 'Not now.', quiet: true, run: endDlg }]));
+    }
+    if (e.rank) {
+      const gk = 'g_' + W.mapId + '.' + e.id, first = !S.flags[gk];
+      const lines = (first ? ['#Only ' + (/^[aeiou]/i.test(STORY.roles[S.role].title) ? 'an ' : 'a ') + STORY.roles[S.role].title.toLowerCase() + ' meets this person. Your rank shapes your road.'] : []).concat(e.lines);
+      return say(lines, e, () => {
+        if (!first) return endDlg();
+        S.flags[gk] = true;
+        if (e.gift) { if (e.gift.silver) S.silver = Math.max(0, S.silver + e.gift.silver); if (e.gift.hearts) S.hearts = Math.min(Engine.MAX_HEARTS, S.hearts + e.gift.hearts); Sfx.play(e.gift.silver < 0 ? 'wrong' : 'pick'); }
+        H.changed();
+        if (e.giftLine) return say([e.giftLine], null, endDlg);
+        endDlg();
+      });
+    }
     if (e.claim) return meet(e);
     if (e.recall) {
       const k = Object.keys(e.recall).find(k => { const [sc, c] = k.split('.'); return (S.picks || {})[sc] === c; }), h = World.heard(S, W.mapId);
@@ -492,6 +546,8 @@ const RPG = (function () {
     if (World.ready(WORLD, S, W.mapId)) for (const o of World.offers(WORLD, S, e)) opts.push({ label: o.label, run: () => take(e, o) });
     opts.push({ label: 'Leave', quiet: true, run: endDlg });
     ask('Pick a question to ask.', opts, { head: World.advName(e), focus: true, foot: st ? 'Your stamp: ' + stampText(e, st) : '' });
+    const bq = (e.best || []).find(q => !a[q]);
+    if (bq) { const shown = W.dlg; clearTimeout(W.hintT); W.hintT = setTimeout(() => { if (W && W.dlg === shown) { const b = el.dlg.querySelector(`[data-rpg="opt"][data-i="${qs.indexOf(bq)}"]`); if (b) { b.classList.add('hint'); b.setAttribute('title', 'Try this question first.'); } } }, 9000); }
   }
   function verdict(e) {
     ask('Do you trust this source?', [
@@ -710,7 +766,7 @@ const RPG = (function () {
   function goNext() {
     if (W.dlg || W.over) return;
     const e = nextGoal();
-    if (!e) { say(['#You have judged every source here. Now choose a way to go on. The glowing paths and doors show your choices.'], null, endDlg); return; }
+    if (!e) { say(['#You have judged every source here. Now make your choice: walk into one of the glowing exits. Each exit is a different choice, and the road goes on west.'], null, endDlg); return; }
     walkTo(e.x, e.y);
   }
   function walkTo(tx, ty, inTile) {

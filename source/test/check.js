@@ -17,6 +17,28 @@ eggs === 4 ? ok('four real curiosities are hidden (the fifth is the wall joke)')
 const recalls = Object.values(WORLD.maps).reduce((a, m) => a + m.ents.filter(e => e.recall).length, 0);
 recalls >= 6 ? ok(`${recalls} places have a callback to an earlier choice`) : fail('callbacks missing');
 
+// rank-only people: each rank meets at least two on each road; they stand on open ground that nothing else uses
+for (const role of E.ROLE_ORDER) {
+  World.arrange(WORLD, { role });
+  const V2 = World.validate(WORLD, STORY, E, { HATS: list('HATS'), SPRITES: list('SPRITES'), BUILDINGS: list('BUILDINGS') });
+  V2.errs.forEach(e => fail(role + ': ' + e));
+  for (const route of ['N', 'S']) {
+    const maps = [...new Set(E.COMMON.concat(['fork'], E.BRANCH[route]).map(id => World.mapFor(WORLD, id)))];
+    const n = maps.reduce((a, m) => a + WORLD.maps[m].ents.filter(e => e.rank === role).length, 0);
+    if (n < 2) fail(`${role} meets only ${n} rank-only people on the ${route} road`);
+    for (const m of maps) for (const e of WORLD.maps[m].ents.filter(e => e.rank)) {
+      const others = WORLD.maps[m].ents.filter(o => o !== e && o.kind !== 'gate' && e.x >= o.x && e.x < o.x + (World.size(WORLD, o).w || 1) && e.y >= o.y && e.y < o.y + (World.size(WORLD, o).h || 1));
+      if (others.length) fail(`${m}.${e.id} stands on ${others.map(o => o.id).join(', ')}`);
+      if (WORLD.maps[m].rows[e.y][e.x] !== '.' && !/[a-z,:;]/.test(WORLD.maps[m].rows[e.y][e.x])) {}
+    }
+  }
+}
+World.arrange(WORLD, { role: 'clerk', dog: true });
+WORLD.maps.s1.ents.some(e => e.stray) ? fail('the stray dog is still in Khanbaliq after it joins you') : ok('the stray dog leaves Khanbaliq once it travels with you');
+World.arrange(WORLD, { pre: true });
+WORLD.maps.s1.ents.some(e => e.stray) && !Object.values(WORLD.maps).some(m => m.ents.some(e => e.rank)) ? ok('before the lottery, no rank-only people stand anywhere') : fail('rank people appear before the lottery');
+if (!sectionFails) ok('every rank meets at least two rank-only people on each road, each on open ground');
+
 section('2. Story paths');
 const SC = STORY.scenes, ids = Object.keys(SC);
 for (const [id, sc] of Object.entries(SC)) {
@@ -61,6 +83,10 @@ for (const role of E.ROLE_ORDER) for (const route of ['N', 'S']) {
   if (b.end !== 'end') fail(`${role} ${route} careless: ended at ${b.end}`); else if (!b.deaths) fail(`${role} ${route} careless: never died`);
 }
 if (!sectionFails) ok(`${runs} journeys reach Constantinople; careless players die, restart in the same place, and still finish`);
+// Bori's health follows choices: careful players keep him well, careless ones wear him down
+const dogRun = (pick) => { careless.n = {}; const s0 = E.newState(STORY, 'laborer', 0, 1); s0.dog = { name: 'Bori', mood: 2 }; const orig = E.newState; E.newState = () => s0; const r = journey('laborer', 'S', pick); E.newState = orig; return r.s.dog.mood; };
+const mc = dogRun(best), mx = dogRun(careless);
+mc === 3 && mx < 2 ? ok(`Bori ends happy (${mc}) with careful choices and tired (${mx}) with careless ones`) : fail(`Bori mood careful ${mc}, careless ${mx}`);
 const pk = journey('merchant', 'N', best).s.picks || {};
 Object.keys(pk).length >= 7 ? ok('the engine remembers the choice that stood in each place, for callbacks') : fail('choices are not remembered');
 

@@ -164,7 +164,11 @@ const WORLD = {
       start: { x: 9, y: 10, dir: 'up' },
       goal: `Choose who to travel with.`,
       intro: [],
+      rankEnts: [
+        { id: 'yamrider', kind: 'npc', look: 'rider2', name: `A post rider`, x: 5, y: 5, face: 'down', rank: 'envoy', lines: [`I carry the khan's letters. Your master's tablet lets his people use the khan's post stations.`, `Riders like me change horses at every station. No merchant may do that.`], gift: { silver: 2 }, giftLine: `#The khan's office gives travel money to an envoy's people. You gain 2.` }
+      ],
       ents: [
+        { id: 'stray', kind: 'prop', sprite: 'dog', x: 14, y: 6, w: 1, h: 1, name: 'A stray dog', stray: true },
         { id: 'hallA', kind: 'bld', type: 'china', x: 1, y: 1, w: 5, h: 3, name: `A market hall`, see: [`>Red posts hold up a roof of gray tiles. The corners of the roof curve up, as roofs in China often do.`] },
         { id: 'hallB', kind: 'bld', type: 'china', x: 7, y: 1, w: 4, h: 3, roof: 'blue', name: `A counting house`, see: [`>Clerks inside count goods and write lists. Every bale gets a mark before it leaves the city.`] },
         { id: 'stallA', kind: 'bld', type: 'stall', x: 14, y: 1, w: 2, h: 2, color: 'red', goods: 'rice', name: 'A grain stall', card: 'rice' },
@@ -247,6 +251,9 @@ const WORLD = {
         merchant: `Your ten paper notes are folded inside your coat.`,
         envoy: `Your six paper notes are folded inside your coat.`
       },
+      rankEnts: [
+        { id: 'buyer', kind: 'npc', look: 'furtrader', name: `A silk buyer`, x: 4, y: 6, face: 'down', rank: 'merchant', lines: [`I will buy one bolt of your family's silk right now, and I pay well.`, `Merchants lived on deals like this, one town at a time.`], gift: { silver: 3 }, giftLine: `#You sell one bolt of silk. You gain 3.` }
+      ],
       ents: [
         { id: 'house', kind: 'bld', type: 'china', x: 2, y: 1, w: 4, h: 3, name: `A house`, see: [`>A family lives here. Every caravan to the west passes their door.`] },
         { id: 'shop', kind: 'bld', type: 'china', x: 8, y: 1, w: 4, h: 3, roof: 'blue', name: 'The money shop', card: 'papermoney' },
@@ -325,6 +332,10 @@ const WORLD = {
       goal: `Choose whose advice to follow across the desert.`,
       intro: [
         `It is [[d|June 1338 CE]]. West of [[l|Shazhou]] lies the [[l|Desert of Lop]]. Three people give advice about the crossing.`
+      ],
+      rankEnts: [
+        { id: 'letterman', kind: 'npc', look: 'driver', name: `A worried driver`, x: 3, y: 6, face: 'down', rank: 'clerk', lines: [`I cannot read. Will you read my wife's letter to me?`, `Most people on this road cannot read. A person who can is worth a lot.`], gift: { silver: 1 }, giftLine: `#You read the letter aloud. The driver pays you 1.` },
+        { id: 'olddriver', kind: 'npc', look: 'supplier', name: `An old camel puller`, x: 3, y: 6, face: 'down', rank: 'laborer', lines: [`Let me show you how to check a camel's feet for cracks.`, `Nobody writes this down. Pullers learn it by doing it, and they teach it to each other.`], gift: { hearts: 1 }, giftLine: `#Your camels walk easier, and so do you. You gain 1 strength.` }
       ],
       ents: [
         { id: 'inn', kind: 'bld', type: 'china', x: 2, y: 1, w: 5, h: 3, sign: true, name: `The inn`, see: [`>Roadside inns stand about a day's journey apart on the busy trade roads. Travelers and their animals rest inside the walls.`] },
@@ -508,6 +519,10 @@ const WORLD = {
       intro: [
         `It is [[d|September 1338 CE]]. You walk out of the desert into [[l|Kashgar]], a busy market city.`
       ],
+      rankEnts: [
+        { id: 'taxman', kind: 'npc', look: 'officer', name: `A tax collector`, x: 3, y: 5, face: 'down', rank: 'merchant', lines: [`Every merchant pays a tax on goods at this gate. Pay up.`, `Cities on this road took a tax at almost every gate. Prices rose with every stop.`], gift: { silver: -2 }, giftLine: `#You pay a tax of 2.` },
+        { id: 'yardman', kind: 'npc', look: 'homer', name: `A puller in the yard`, x: 3, y: 5, face: 'down', rank: 'laborer', lines: [`The merchants sleep inside the inn. We sleep out here with the camels.`, `We take turns guarding the loads all night. Nobody pays us extra for it.`] }
+      ],
       ents: [
         { id: 'dome', kind: 'bld', type: 'mud', x: 2, y: 1, w: 4, h: 3, dome: true, name: 'A book shop', card: 'paper' },
         { id: 'houseB', kind: 'bld', type: 'mud', x: 13, y: 1, w: 5, h: 3, name: `A mud brick house`, see: [`>The walls are made of mud bricks that dried in the sun. A ladder leads to the flat roof.`], egg: `>A carved chess piece lies on the doorstep. Chess began in India and spread to Persia and beyond, carried by traders on these roads.` },
@@ -635,6 +650,10 @@ const WORLD = {
       intro: [
         `It is [[d|December 1338 CE]]. North of [[l|Urgench]] lies the open [[v|steppe]]. Winter came early, and wagons will carry the caravan across it.`
       ],
+      rankEnts: [
+        { id: 'stationman', kind: 'npc', look: 'station', name: `A station master`, x: 3, y: 6, face: 'down', rank: 'envoy', lines: [`Your master's tablet is good here. Sleep inside by the fire tonight.`, `The khan's stations fed and housed his officials for free.`], gift: { hearts: 1 }, giftLine: `#You sleep warm for once. You gain 1 strength.` },
+        { id: 'puller2', kind: 'npc', look: 'driver', name: `A tired puller`, x: 3, y: 6, face: 'down', rank: 'laborer', lines: [`In winter, the merchants ride in the wagons. We walk beside them all day.`, `My feet have walked from China. My name will not be in any book.`] }
+      ],
       ents: [
         { id: 'furs', kind: 'bld', type: 'stall', x: 2, y: 2, w: 2, h: 2, color: 'red', goods: 'furs', name: `A fur stall`, see: [`>Thick furs hang in rows. The seller shakes the snow off them every few minutes.`] },
         { id: 'furtrader', kind: 'npc', look: 'furtrader', name: 'The fur trader', x: 3, y: 4, face: 'down',
@@ -718,6 +737,9 @@ const WORLD = {
         clerk: `You can read and write, but not in Latin.`,
         envoy: `Among the Italian merchants, nobody even looks at your paiza.`
       },
+      rankEnts: [
+        { id: 'notary', kind: 'npc', look: 'interp', name: `A ship notary`, x: 7, y: 2, face: 'down', rank: 'clerk', lines: [`Can you read this contract for the shipping of your master's bales?`, `You find a hidden fee for every bale, and the captain crosses it out.`], gift: { silver: 2 }, giftLine: `#You save your master money. He gives you 2.` }
+      ],
       ents: [
         { id: 'houseA', kind: 'bld', type: 'stone', x: 1, y: 1, w: 4, h: 3, name: `A merchant's house`, see: [`>Merchants from Italy live upstairs. They keep their goods in the room below.`] },
         { id: 'houseB', kind: 'bld', type: 'stone', x: 14, y: 1, w: 5, h: 3, roof: 'blue', name: `A warehouse`, see: [`>Bales and sacks are stacked to the roof. A clerk at the door writes down every one.`] },
@@ -785,6 +807,9 @@ const WORLD = {
       goal: `Choose how to cross the mountains.`,
       intro: [
         `It is [[d|October 1338 CE]]. The south road climbs toward the [[l|Pamir Mountains]]. The air already feels thin.`
+      ],
+      rankEnts: [
+        { id: 'pherder', kind: 'npc', look: 'pguide', name: `A mountain herder`, x: 6, y: 6, face: 'down', rank: 'envoy', lines: [`A khan's tablet? Up here, nobody has heard of your khan.`, `A ruler's power is strong near his palace. Out here, it is only a piece of metal.`] }
       ],
       ents: [
         { id: 'hutA', kind: 'bld', type: 'hut', x: 1, y: 5, w: 3, h: 3, name: `A stone house`, see: [`>A bowl made from a sheep's horn sits by the door. [[p|Marco Polo]] wrote that shepherds here ate from bowls like it.`] },
@@ -938,6 +963,9 @@ const WORLD = {
       goal: `Choose whom to trust at the port.`,
       intro: [
         `It is [[d|March 1339 CE]]. You reach [[l|Trebizond]], a port on the Black Sea. The people here speak Greek, and you do not.`
+      ],
+      rankEnts: [
+        { id: 'taxlist', kind: 'npc', look: 'helper', name: `A customs scribe`, x: 15, y: 9, face: 'down', rank: 'clerk', lines: [`The tax list is written in Persian. Many clerks across the Mongol lands used it.`, `You read the list yourself and pay only the fair rate.`], gift: { silver: 2 }, giftLine: `#You keep 2 that you would have overpaid.` }
       ],
       ents: [
         { id: 'ship', kind: 'bld', type: 'ship', x: 10, y: 1, w: 5, h: 3, flag: 'genoa', name: 'A ship from Genoa', card: 'compass' },

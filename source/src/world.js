@@ -24,6 +24,14 @@ const World = (function () {
     return g;
   }
   /* 1 = blocked. People, animals, buildings, signs, and source markers block. Gates do not. */
+  /* Arrange the places for one game: add the people that only this rank meets, and take away the stray dog once it travels with you. */
+  function arrange(world, s) {
+    const role = s && !s.pre ? s.role : null, dog = !!(s && s.dog);
+    for (const m of Object.values(world.maps)) {
+      if (!m.base) m.base = m.ents.slice();
+      m.ents = m.base.filter(e => !(e.stray && dog)).concat((m.rankEnts || []).filter(e => e.rank === role));
+    }
+  }
   function grid(world, mapId) {
     const g = terrain(world, mapId);
     for (const e of world.maps[mapId].ents) if (e.kind !== 'gate') for (const [x, y] of tiles(world, e)) if (g[y] && x >= 0 && x < world.cols) g[y][x] = 1;
@@ -34,7 +42,7 @@ const World = (function () {
     return null;
   }
   const roleOk = (o, role) => (!o.roles || o.roles.includes(role)) && (!o.notRoles || !o.notRoles.includes(role));
-  const talks = e => !!(e.lines || e.offers || e.kind === 'source' || e.claim || e.card || e.lottery || e.sight || e.see);
+  const talks = e => !!(e.lines || e.offers || e.kind === 'source' || e.claim || e.card || e.lottery || e.sight || e.see || e.stray);
 
   /* "@role" becomes the line for this rank. Empty lines drop out. */
   function resolve(list, roleMap, role) {
@@ -165,8 +173,9 @@ const World = (function () {
       yield [`${id}.goal`, m.goal, 'prose'];
       for (const t of m.intro) if (t[0] !== '@') yield [`${id}.intro`, t, 'prose'];
       for (const [r, t] of Object.entries(m.introRole || {})) if (t) yield [`${id}.introRole.${r}`, t, 'prose'];
-      for (const e of m.ents) {
+      for (const e of (m.base || m.ents).concat(m.rankEnts || [])) {
         const at = `${id}.${e.id}`;
+        if (e.giftLine) yield [at + '.giftLine', e.giftLine, 'prose'];
         if (e.name) yield [at + '.name', e.name, 'name'];
         for (const t of e.lines || []) if (t[0] !== '@') yield [at + '.lines', t, 'prose'];
         if (e.as) yield [at + '.as', e.as, 'name'];
@@ -319,7 +328,7 @@ const World = (function () {
     return rows.map(r => r.join('')).join('\n');
   }
 
-  return {
+  return { arrange,
     STEPS, mapFor, size, tiles, terrain, grid, entAt, roleOk, talks, linesFor, introFor,
     heard, helloFor, advisers, sources, advName, asked, stamps, links, grade, ready, progress, match, seal, reopen, solve, cardsHere, held, has, offers, take, giveBack, gateRule, clearHeld,
     bfs, gateTiles, pathTo, approach, texts, reachable, validate, sketch

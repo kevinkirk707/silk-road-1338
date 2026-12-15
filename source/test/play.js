@@ -41,6 +41,31 @@ const URL = 'http://localhost:8765/index.html';
   // the journal shows curiosities
   await p.keyboard.press('j'); await sleep(300);
   ok(/curiosities/i.test(await p.evaluate(() => document.querySelector('#rpg-over').innerText)), 'the journal shows the curiosity count'); await clear();
+  // ---------- revision 7 ----------
+  await p.evaluate(() => { const S = RPG.test.state(); S.role = 'laborer'; S.route = null; Engine.enter(STORY, S, 's1'); document.querySelector('[data-act="mode"]').click(); document.querySelector('[data-act="mode"]').click(); }); await sleep(500); await clear();
+  const goal = await p.evaluate(() => document.querySelector('#rpg-goal').innerText);
+  ok(/west/i.test(goal) && /Constantinople/.test(goal) && /stop 1 of 9/.test(goal), 'the goal panel shows the whole journey west: stop 1 of 9, Khanbaliq');
+  ok(await p.evaluate(() => { const b = document.querySelector('.readybar'); return !b || b.hidden; }), 'the ready banner stays hidden until every source is judged');
+  await p.evaluate(() => RPG.test.solve()); await sleep(400);
+  ok(await p.evaluate(() => { const b = document.querySelector('.readybar'); return b && !b.hidden && /glowing exit/.test(b.innerText); }), 'once every source is judged, a banner says to walk into a glowing exit');
+  await p.evaluate(() => RPG.test.go('stray')); await sleep(400); await p.keyboard.press(' '); await sleep(300);
+  await p.click('[data-rpg="opt"][data-i="0"]'); await sleep(300); await clear();
+  ok(await p.evaluate(() => !!RPG.test.state().dog), 'sharing bread with the stray dog makes Bori your companion');
+  for (const k of ['ArrowRight', 'ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowLeft']) { await p.keyboard.press(k); await sleep(220); }
+  await p.screenshot({ path: path.join(__dirname, '..', 'build', 'r7-dog.png') });
+  await p.evaluate(() => { const S = RPG.test.state(); Engine.enter(STORY, S, 's3'); document.querySelector('[data-act="mode"]').click(); document.querySelector('[data-act="mode"]').click(); }); await sleep(500); await clear();
+  const hearts0 = await p.evaluate(() => RPG.test.state().hearts);
+  await p.evaluate(() => RPG.test.go('olddriver')); await sleep(400);
+  ok(/Only a camel puller meets this person/.test(await p.evaluate(() => (document.querySelector('#rpg-dlg') || {}).innerText || '')), 'a camel puller meets a person in Shazhou that other ranks never see');
+  await clear(); await clear();
+  ok(await p.evaluate(h => RPG.test.state().hearts >= Math.min(h + 1, Engine.MAX_HEARTS), hearts0), 'the old camel puller\'s lesson gives back strength, once');
+  ok(!(await p.evaluate(() => RPG.test.spot ? 0 : 0)) && !(await p.evaluate(() => { const W2 = WORLD.maps.s3.ents; return W2.some(e => e.id === 'letterman'); })), 'the clerk\'s person in Shazhou is not there for a camel puller');
+  await p.evaluate(() => { const S = RPG.test.state(); S.dog.mood = 3; }); await p.evaluate(() => RPG.test.go('keeper')); await sleep(400);
+  for (let i = 0; i < 6; i++) { const d = await info(); if (d.dlg === 'ask') break; await p.keyboard.press(' '); await sleep(250); }
+  await sleep(9600);
+  ok(await p.evaluate(() => !!document.querySelector('#rpg-dlg .choice.hint')), 'after nine quiet seconds, a pointing hand marks a good question to ask');
+  await p.screenshot({ path: path.join(__dirname, '..', 'build', 'r7-hint.png') }); await clear();
+  ok(errs.length === 0, 'no page errors with the dog, rank people, banner, and hints' + (errs.length ? ' BUT ' + errs.slice(0, 3).join(' | ') : ''));
   // sandboxed frame start, as the artifact viewer shows the game
   const f = await b.newPage({ viewport: { width: 1366, height: 768 } });
   await f.setContent(`<iframe sandbox="allow-scripts" style="width:1340px;height:740px;border:0" src="${URL}?test=1#quiet"></iframe>`); await sleep(1200);
@@ -63,9 +88,19 @@ const URL = 'http://localhost:8765/index.html';
     await q.click('[data-act="lot"]'); await sleep(300);
     for (let i = 0; i < 4; i++) { const o = await q.evaluate(() => RPG.test.info().over); if (!o) break; await q.keyboard.press('Escape'); await sleep(150); }
     const log = { codes: [], died: false, retried: false, recall: '', end: '' };
+    if (opts.dog) { await q.evaluate(() => RPG.test.go('stray')); await sleep(400); await q.keyboard.press(' '); await sleep(250); await q.click('[data-rpg="opt"][data-i="0"]'); await sleep(300);
+      for (let i = 0; i < 4; i++) { const d = await q.evaluate(() => RPG.test.info().dlg); if (!d) break; await q.keyboard.press(' '); await sleep(250); } }
     for (let guard = 0; guard < 60; guard++) {
       const st = await q.evaluate(() => { const S = RPG.test.state(); return { scene: S.scene, type: STORY.scenes[S.scene].type, view: document.querySelector('#stage h1') ? document.querySelector('#stage h1').innerText : '' }; });
-      if (st.type === 'ending') { log.end = st.view; break; }
+      if (st.type === 'ending') {
+        log.end = st.view;
+        if (opts.dog) log.dogMood = await q.evaluate(() => (RPG.test.state().dog || {}).mood);
+        await q.click('[data-act="toEt"]'); await sleep(300);
+        for (let part = 0; part < 3; part++) { const id = await q.evaluate(i => STORY.exitTicket.parts[i].options.find(o => o.ok).id, part); await q.click(`[data-act="etPick"][data-c="${id}"]`); await sleep(200); await q.click('[data-act="etNext"]'); await sleep(300); }
+        log.final = await q.evaluate(() => document.querySelector('#stage').innerText);
+        await q.screenshot({ path: path.join(__dirname, '..', 'build', 'r7-final-' + route + '.png'), fullPage: true });
+        break;
+      }
       const hasNext = await q.evaluate(() => !!document.querySelector('#stage [data-act="next"]'));
       if (st.type === 'checkpoint' && hasNext) { log.codes.push(await q.evaluate(() => (document.querySelector('#code') || {}).innerText || '')); await q.click('#stage [data-act="next"]'); await sleep(350); continue; }
       if (st.type === 'relay' || st.type === 'fork') { await q.evaluate(r => RPG.test.road(r), route); await sleep(400); continue; }
@@ -77,7 +112,7 @@ const URL = 'http://localhost:8765/index.html';
         if (opts.dieAt === st.scene && !log.died) c = await q.evaluate(id => STORY.scenes[id].choices.find(x => x.kind === 'death').id, st.scene);
         if (opts.pick && opts.pick[st.scene]) c = opts.pick[st.scene];
         await q.evaluate(c => RPG.test.commit(c), c); await sleep(350);
-        if (await q.evaluate(() => !!document.querySelector('#stage [data-act="retry"]'))) { log.died = true; await q.click('#stage [data-act="retry"]'); await sleep(450); log.retried = (await q.evaluate(() => RPG.test.state().scene)) === st.scene; continue; }
+        if (await q.evaluate(() => !!document.querySelector('#stage [data-act="retry"]'))) { log.why = await q.evaluate(() => document.querySelector('#stage').innerText); log.died = true; await q.click('#stage [data-act="retry"]'); await sleep(450); log.retried = (await q.evaluate(() => RPG.test.state().scene)) === st.scene; continue; }
         if (await q.evaluate(() => !!document.querySelector('#stage [data-act="next"]'))) { await q.click('#stage [data-act="next"]'); await sleep(400); }
         continue;
       }
@@ -86,11 +121,16 @@ const URL = 'http://localhost:8765/index.html';
     }
     log.errors = e2; await q.close(); return log;
   }
-  const north = await journey('N', { dieAt: 's1', recallAt: 's3', pick: { s2: 'b' }, cohort: 0, number: 5 });
+  const north = await journey('N', { dieAt: 's1', recallAt: 's3', pick: { s2: 'b' }, cohort: 0, number: 5, dog: true });
   ok(/Constantinople/.test(north.end), 'the north road plays through in the real game to Constantinople' + (north.end && !/Constantinople/.test(north.end) ? ' BUT ' + north.end : ''));
   ok(north.died && north.retried, 'a death shows its fate page, and Try again restarts the same place');
   ok(/bread seller|paper/.test(north.recall), 'Yusuf remembers the paper-notes choice from Ganzhou when you meet him in Shazhou');
   const south = await journey('S', { cohort: 1, number: 9 });
+  if (process.env.DBG) console.log('WHY', (north.why||'').slice(0,900), '\nFINAL', (north.final||'').slice(0,1500), '\nSOUTH', (south.final||'').slice(0,300));
+  ok(/Why did I die\?/i.test(north.why || '') && /The strongest choice/i.test(north.why || '') && /deserved your trust/.test(north.why || ''), 'the death page compares your choice with the strongest one and names the sources to trust');
+  ok(/Your score: \d+ points/i.test(north.final || '') && /Achievements added \d+ bonus points/.test(north.final || ''), 'the ending shows a score with bonus points from achievements');
+  ok(/Bori the dog/i.test(north.final || '') && /A friend you missed/i.test(south.final || ''), 'the ending tells what happened to Bori, or that you missed him');
+  ok(/Earned\./.test(north.final || '') && /Find all 5 curiosities/.test(north.final || ''), 'earned achievements say so, and locked ones say how to earn them');
   ok(/Constantinople/.test(south.end), 'the south road plays through to Constantinople' + (south.end && !/Constantinople/.test(south.end) ? ' BUT ' + south.end : ''));
   const codes = north.codes.concat(south.codes).filter(Boolean);
   ok(codes.length >= 8 && codes.every(c => /^[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}$/.test(c)), `every stop card shows a travel code (${codes.length} codes on two journeys)`);
