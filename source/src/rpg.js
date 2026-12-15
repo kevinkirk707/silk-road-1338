@@ -52,7 +52,7 @@ const RPG = (function () {
       free: { x: m.start.x, y: m.start.y }, path: [], goal: null, keys: [], pad: null, dlg: null, over: null, t: 0, tap: null, pet: null,
       local: m.ents.reduce((a, e) => a.concat((e.offers || []).filter(o => o.item).map(o => o.item)), []),
       view: { cols: WORLD.cols, rows: WORLD.rows, z: 2 }, base: [Art.paintMap(WORLD, mapId, 0), Art.paintMap(WORLD, mapId, 1)],
-      touch: touchSeen || !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches), statics: [], looks: {}, prints: []
+      touch: touchSeen || !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches), statics: [], looks: {}, prints: [], fxs: [], month: MONTHS.indexOf(String(STORY.scenes[S.scene].date || '').split(' ')[0])
     };
     for (const e of ents) W.byId[e.id] = e;
     // things that stand up, sorted back to front once (only the player moves)
@@ -64,6 +64,8 @@ const RPG = (function () {
     el.root.addEventListener('click', onClick); el.canvas.addEventListener('click', onTap);
     el.root.addEventListener('pointerdown', onPad); el.root.addEventListener('pointerup', offPad); el.root.addEventListener('pointercancel', offPad);
     showGoal(); showIdle(); layout(); petCheck();
+    if (!S.pre) S.flags['v_' + STORY.scenes[S.scene].place] = 1;
+    { const cap = el.screen.querySelector('.soundcap'); if (cap) cap.hidden = true; }
     W.dog = S.dog && !S.pre ? { x: m.start.x, y: m.start.y, tx: m.start.x, ty: m.start.y, fx: m.start.x, fy: m.start.y, flip: false } : null;
     Sfx.ambient(m.look.weather === 'snow' ? 'cold' : m.rows.some(r => r.indexOf('~') >= 0) ? 'water' : (m.look.base === 'sand' || m.look.night) ? 'wind' : null);
     const h = World.heard(S, mapId);
@@ -119,7 +121,7 @@ const RPG = (function () {
   function frame(now) {
     if (!W) return;
     raf = requestAnimationFrame(frame);
-    const dt = Math.min(60, now - lastT); lastT = now; W.t += dt;
+    const dt = Math.min(60, now - lastT); lastT = now; W.t += dt; faithTick();
     update(dt);
     // full speed while something moves; about 15 pictures a second while the place is still
     const lively = W.p.moving || W.path.length || W.keys.length || W.pad || (W.bump && W.t - W.bump.t < 200) || (W.pop && W.t - W.pop.t < 600) || (W.tap && W.t - W.tap.t < 460);
@@ -160,6 +162,7 @@ const RPG = (function () {
       if (d) {
         const nx = p.x + VEC[d][0], ny = p.y + VEC[d][1]; if (p.dir !== d) { p.dir = d; showAct(); }
         if (nx >= 0 && ny >= 0 && nx < WORLD.cols && ny < WORLD.rows && !W.grid[ny][nx]) step(nx, ny);
+        else if (fresh && (() => { const be = entAt(nx, ny); if (be && be.kind === 'animal' && be.sprite === 'camel' && !H.state().flags.spat) { spit(be); return true; } return false; })()) { /* the camel answers */ }
         else if (fresh) { W.bump = { d, t: W.t }; Sfx.play('bump'); W.bumps = (W.bumps || 0) + 1; if (W.bumps === 8) curiosity('wall', null); }
       }
     }
@@ -170,6 +173,7 @@ const RPG = (function () {
     if (W.dog) { const L = W.pet || p; W.dog.tx = L.x; W.dog.ty = L.y; if (L.x !== W.dog.x) W.dog.flip = L.x > W.dog.x; }
     if (W.pet) { W.pet.tx = p.x; W.pet.ty = p.y; if (p.x !== W.pet.x) W.pet.flip = p.x > W.pet.x; }
     p.tx = nx; p.ty = ny; p.moving = true; p.prog = W.carry || 0; W.carry = 0; W.bumps = 0; const gr = groundOf(nx, ny); Sfx.step(gr);
+    animalNear(nx, ny); dogSniff();
     if (gr === 'sand' || gr === 'snow') { W.prints.push({ x: p.x, y: p.y, dir: p.dir, t: W.t, k: W.prints.length % 2, gr }); if (W.prints.length > 40) W.prints.shift(); }
   }
   /* what the feet land on, for the sound of a step */
@@ -180,6 +184,13 @@ const RPG = (function () {
     if (!item) { W.pet = null; return; }
     if (!W.pet || W.pet.item !== item) W.pet = { item, sprite: WORLD.follows[item], x: p.x, y: p.y, tx: p.x, ty: p.y, fx: p.x, fy: p.y, flip: false };
   }
+  const BORI = [
+    ['>Bori limps beside you. He needs you to choose well.', '>Bori lies down and will not get up until you scratch his ears.'],
+    ['>Bori is thin and tired. Careful choices would help him.', '>Bori licks your hand. His nose is dry.'],
+    ['>Bori leans against your leg. He is a little tired.', '>Bori sniffs your bag. He is hoping for bread.', '>Bori watches the road ahead with his ears up.'],
+    ['>Bori wags his whole body. He is happy, and so are you.', '>Bori drops a stick at your feet and waits.', '>Bori rolls in the dust, then shakes it all over you.']
+  ];
+  const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
   const DOG = { id: '_dog', kind: 'dogf', name: 'Bori', x: 0, y: 0, w: 1, h: 1 };
   function entAt(x, y) { const e = World.entAt(WORLD, W.mapId, x, y); return e ? W.byId[e.id] : null; }
   function facing() {
@@ -254,7 +265,10 @@ const RPG = (function () {
     if (W.dog && (W.dog.fx !== p.fx || W.dog.fy !== p.fy)) {
       const q = W.dog, mood = (H.state().dog || {}).mood, tired = mood <= 1, img = Art.sprite('dog', q.flip, tired ? 2 : (p.moving && !calm && ((t / 140) | 0) % 2) ? 1 : 0);
       movers.push({ key: q.fy * T + T + .3, draw: () => { const x = Math.round(q.fx * T + 8 - img.width / 2), y = Math.round(q.fy * T + T - img.height + 1);
-        shadow(c, x + (img.width >> 1), y + img.height - 2, 12); c.drawImage(img, x, y);
+        const fxk = W.dogFx && t - W.dogFx.t < 1600 ? W.dogFx.k : null, hop = fxk === '!' && !calm && t - W.dogFx.t < 500 ? 2 : 0;
+        shadow(c, x + (img.width >> 1), y + img.height - 2, 12); c.drawImage(img, x, y - hop);
+        if (fxk === '!') { const ex = x + (q.flip ? img.width - 3 : 2); c.fillStyle = '#ffe84a'; c.fillRect(ex, y - 11, 2, 5); c.fillRect(ex, y - 5, 2, 2); }
+        if (fxk === 'sniff') { c.fillStyle = '#ffffff'; const n = Math.min(3, ((t - W.dogFx.t) / 220) | 0); for (let i = 0; i < n; i++) c.fillRect(q.flip ? x + img.width + 1 + i * 3 : x - 2 - i * 3, y + 3 - i, 1, 1); }
         if (!calm && (t % 7000) < 1400) { c.fillStyle = mood >= 3 ? '#ff4d8a' : tired ? '#7fc8ff' : 'rgba(0,0,0,0)'; const hx = x + (q.flip ? 3 : img.width - 6), hy = y - 6 - Math.round((t % 7000) / 400);
           if (mood >= 3) { c.fillRect(hx, hy, 2, 2); c.fillRect(hx + 3, hy, 2, 2); c.fillRect(hx, hy + 2, 5, 1); c.fillRect(hx + 1, hy + 3, 3, 1); c.fillRect(hx + 2, hy + 4, 1, 1); }
           else if (tired) { c.fillRect(hx + 1, hy, 1, 1); c.fillRect(hx, hy + 1, 3, 2); } } } });
@@ -278,7 +292,8 @@ const RPG = (function () {
       } else {
         const img = Art.sprite(e.sprite, e.flip, e.sprite === 'firepit' && !calm ? (t / 220 | 0) % 2 : 0);
         if (e.kind === 'animal' && e.sprite !== 'huddle') shadow(c, e.x * T + e.w * 8, (e.y + e.h) * T - 1, e.w * 12);
-        c.drawImage(img, e.x * T + ((e.w * T - img.width) >> 1), (e.y + e.h) * T - img.height + 1);
+        if (e.small) { const w2 = Math.round(img.width * .6), h2 = Math.round(img.height * .6), bob = calm ? 0 : ((t / 700 | 0) % 2); c.drawImage(img, e.x * T + ((e.w * T - w2) >> 1), (e.y + e.h) * T - h2 + 1 - bob, w2, h2); }
+        else c.drawImage(img, e.x * T + ((e.w * T - img.width) >> 1), (e.y + e.h) * T - img.height + 1);
       }
     }
     while (movers.length) movers.shift().draw();
@@ -309,10 +324,30 @@ const RPG = (function () {
     if (!calm && !night && W.mapId !== 'p1' && !W.m.look.weather) {
       const cyc = 26000, ph = (t + W.mapId.length * 7777) % cyc;
       if (ph < 9000) {
+        const cyN = Math.floor((t + W.mapId.length * 7777) / cyc); if (W.dog && ph > 1400 && W.barkCyc !== cyN) { W.barkCyc = cyN; Sfx.play('bark'); W.dogFx = { k: '!', t }; }
         const k = ph / 9000, x0 = -20 + k * (WORLD.cols * T + 40), y0 = 20 + Math.sin(k * 3) * 10 + (W.mapId.charCodeAt(1) % 4) * 14;
         c.fillStyle = 'rgba(40,30,50,.75)';
         for (let i = 0; i < 4; i++) { const bx = Math.round(x0 - i * 9 - (i % 2) * 3), by = Math.round(y0 + (i % 2) * 5 + i * 2), up = ((t / 160 + i) | 0) % 2; c.fillRect(bx, by, 1, 1); c.fillRect(bx - 2, by - up, 2, 1); c.fillRect(bx + 1, by - up, 2, 1); }
       }
+    }
+    // animals answer: a camel's groan, a horse's dust, a camel's spit
+    W.fxs = W.fxs.filter(f => t - f.t < 1400);
+    for (const f of W.fxs) {
+      const k = (t - f.t) / 1400, ex = f.e.x * T + f.e.w * 8, ey = f.e.y * T;
+      if (f.k === 'groan') { c.fillStyle = `rgba(255,255,255,${1 - k})`; for (let i = 0; i < 5; i++) c.fillRect(ex - 4 + i * 2, ey - 6 - Math.round(k * 6) + (i % 2), 2, 1); }
+      if (f.k === 'dust') { c.fillStyle = `rgba(200,180,140,${.7 * (1 - k)})`; for (let i = 0; i < 4; i++) c.fillRect(ex - 8 + i * 5 - Math.round(k * 4) + i * Math.round(k * 2), (f.e.y + f.e.h) * T - 3 - Math.round(k * 3), 3, 2); }
+      if (f.k === 'spit' && k < .5) { const kk = k * 2, sx = ex + (f.to.x * T + 8 - ex) * kk, sy = ey + 4 + (f.to.y * T + 6 - ey - 4) * kk - Math.sin(kk * Math.PI) * 10; c.fillStyle = '#e8f4d0'; c.fillRect(Math.round(sx), Math.round(sy), 2, 2); c.fillRect(Math.round(sx) - 2, Math.round(sy) + 2, 1, 1); }
+    }
+    // the season of the story: cold breath in winter, heat shimmer on summer sand, the North Star at night
+    const winter = [11, 0, 1].includes(W.month), summerSand = [5, 6, 7].includes(W.month) && W.m.look.base === 'sand' && !night;
+    if (winter && !calm) { const bp = (t % 1700) / 1700; if (bp < .5) { c.fillStyle = `rgba(255,255,255,${.6 * (1 - bp * 2)})`; const side = W.p.dir === 'left' ? -1 : W.p.dir === 'right' ? 1 : 0; c.fillRect(ppx + 8 + side * (6 + bp * 6), ppy + 5 - bp * 5 + (W.p.dir === 'down' ? 3 : 0), 2, 2); } }
+    if (winter || summerSand || night) {
+      c.save(); c.setTransform(1, 0, 0, 1, 0, 0); const vw3 = v.cols * T, vh3 = v.rows * T;
+      if (winter) { c.fillStyle = 'rgba(120,160,255,.10)'; c.fillRect(0, 0, vw3, vh3); }
+      if (summerSand) { c.fillStyle = 'rgba(255,170,60,.07)'; c.fillRect(0, 0, vw3, vh3); if (!calm) { c.fillStyle = 'rgba(255,255,255,.07)'; for (let i = 0; i < 36; i++) c.fillRect(Math.round((i * 53 + t / 45) % vw3), Math.round(24 + (i % 9) * 20 + Math.sin(t / 220 + i) * 1.5), 12, 1); } }
+      if (night) { const sx = vw3 >> 1, tw = calm ? 1 : .65 + .35 * Math.sin(t / 300); c.fillStyle = `rgba(255,250,210,${tw})`; c.fillRect(sx - 1, 6, 3, 3); c.fillRect(sx, 3, 1, 9); c.fillRect(sx - 4, 7, 9, 1);
+        c.fillStyle = 'rgba(255,255,255,.55)'; for (const [a, b] of [[40, 14], [90, 8], [150, 20], [230, 10], [262, 24], [300, 6], [24, 30], [200, 4]]) c.fillRect(a % vw3, b, 1, 1); }
+      c.restore();
     }
     const look = W.m.look;
     if (!night && (look.light || look.weather)) {
@@ -373,7 +408,8 @@ const RPG = (function () {
   }
   function showGoal() {
     const S = H.state(), pr = World.progress(WORLD, S, W.mapId), rdy = World.ready(WORLD, S, W.mapId);
-    const carry = World.held(S).filter(i => W.local.includes(i)).map(i => esc(WORLD.items[i].name));
+    const carry = World.held(S).filter(i => W.local.includes(i)).map(i => esc(WORLD.items[i].name)), bolts = S.flags.bolts || 0;
+    if (bolts) carry.push(`${bolts} extra ${bolts === 1 ? 'bolt' : 'bolts'} of silk to sell`);
     const step = (done, html) => `<li class="${done ? 'done' : ''}"><span class="tick" aria-hidden="true"></span><span data-say>${html}</span></li>`;
     let steps = '';
     if (S.pre) steps = step(false, 'Talk to the pass clerk.');
@@ -395,6 +431,7 @@ const RPG = (function () {
     const name = id => P[id] ? P[id].name : 'Not chosen yet';
     const dots = list.map((id, i) => `<span class="jd ${i < at ? 'past' : i === at ? 'here' : ''}${id === 'constantinople' ? ' goal' : ''}" title="${esc(name(id))}"></span>`).reverse().join('');
     return `<div class="journey"><p class="label">Your journey</p><p class="j-line" data-say>Travel <b>west</b> to <b>Constantinople</b>. You are at stop ${at + 1} of ${list.length}: ${esc(name(here))}.</p>
+      ${W.m.look.night ? '<p class="j-line fine" data-say>The bright star at the top is the North Star. Keep it on your right hand, and you face west.</p>' : ''}
       <div class="j-row" aria-hidden="true"><span class="j-end">Constantinople</span><span class="j-arrow">◀</span>${dots}<span class="j-end">Khanbaliq</span></div></div>`;
   }
 
@@ -495,8 +532,8 @@ const RPG = (function () {
     if (S.pre) { if (e.lottery) { W.path = []; W.goal = null; return H.lottery(); } return say(['#' + WORLD.pre], null, endDlg); }
     if (e.kind === 'source') return readSource(e);
     if (e.kind === 'dogf') {
-      const md = (S.dog || {}).mood, line = md >= 3 ? '>Bori wags his whole body. He is happy, and so are you.' : md === 2 ? '>Bori leans against your leg. He is a little tired.' : md === 1 ? '>Bori is thin and tired. Careful choices would help him.' : '>Bori limps beside you. He needs you to choose well.';
-      Sfx.play('look'); return say([line], null, endDlg);
+      const md = (S.dog || {}).mood, L = BORI[Math.max(0, Math.min(3, md))], line = L[(W.boriN = ((W.boriN || 0) + 1)) % L.length];
+      Sfx.play(md >= 2 ? 'bark' : 'sniff'); W.dogFx = { k: md >= 2 ? '!' : 'sniff', t: W.t }; return say([line], null, endDlg);
     }
     if (e.stray) {
       Sfx.play('look');
@@ -519,6 +556,8 @@ const RPG = (function () {
         endDlg();
       });
     }
+    if (e.silkboard) return silkBoard(e);
+    if (e.rankLine && e.rankLine[S.role]) { const h = World.heard(S, W.mapId); if (!h['_k' + e.id]) { h['_k' + e.id] = 1; H.changed(); return say([e.rankLine[S.role]], e, () => interact(e)); } }
     if (e.claim) return meet(e);
     if (e.recall) {
       const k = Object.keys(e.recall).find(k => { const [sc, c] = k.split('.'); return (S.picks || {})[sc] === c; }), h = World.heard(S, W.mapId);
@@ -676,7 +715,96 @@ const RPG = (function () {
       <p class="label">Real sources you have matched here</p>
       ${srcs.length ? srcs.map(e => H.sourceCard(sc.sources[e.idx].id, sc.sources[e.idx].says)).join('') : `<p data-say>You have not matched a real source here yet.</p>`}
       <p class="label">Ledger</p>${ledgerHtml()}
-      <p class="label">Curiosities</p><p data-say>${curioText()}</p>`;
+      <p class="label">Curiosities</p><p data-say>${curioText()}</p>
+      <p class="label">Passport stamps</p>${stampsHtml(S)}`;
+  }
+  /* ---------- silk trade ---------- */
+  function silkBoard(e) {
+    const S = H.state(), here = WORLD.silkPrice[W.mapId], b = S.flags.bolts || 0, east = here <= 1;
+    Sfx.play('look');
+    const lines = [`>The board shows a bolt of silk and ${here === 1 ? 'one coin' : here + ' coins'}. Here, one bolt sells for ${here}.`, '#Silk costs more the farther west it goes. Every trader on the way adds to the price.'];
+    say(lines, null, () => {
+      const opts = [];
+      if (east && b < WORLD.silkBuy && S.silver >= here) opts.push({ label: `Buy a bolt to sell in the west. It costs ${here}.`, run: () => {
+        S.silver -= here; S.flags.bolts = b + 1; S.flags.boughtSilk = 1; H.changed(); Sfx.play('pick'); showGoal();
+        say(['>You buy a bolt of silk and tie it onto your load.', `#You carry ${b + 1} extra ${b ? 'bolts' : 'bolt'}. Silk sells for much more in the west, but now you have less money for the road.`], null, endDlg); } });
+      if (!east && b > 0) opts.push({ label: `Sell my ${b} ${b === 1 ? 'bolt' : 'bolts'} for ${here} each.`, run: () => {
+        S.silver += here * b; S.flags.bolts = 0; S.flags.soldSilk = (S.flags.soldSilk || 0) + here * b; if (here >= 4) S.flags.soldWest = 1; H.changed(); Sfx.play('right'); showGoal();
+        say([`>You sell your silk for ${here * b}.`, here >= 4 ? '#You bought cheap in the east and sold high in the west. That is how silk traders grew rich.' : '#You made a little. Farther west, silk sells for more.'], null, endDlg); } });
+      if (!opts.length) {
+        if (east && b >= WORLD.silkBuy) return say(['#Your camels cannot carry any more extra silk.'], null, endDlg);
+        if (east) return say(['#You do not have enough money to buy a bolt here.'], null, endDlg);
+        return endDlg();
+      }
+      opts.push({ label: 'Leave', quiet: true, run: endDlg });
+      ask('Do you want to trade silk?', opts, { head: 'Silk prices' });
+    });
+  }
+  /* ---------- the world answers back ---------- */
+  function animalNear(x, y) {
+    if (W.t < (W.annoy || 0)) return;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const e = entAt(x + dx, y + dy); if (!e || e.kind !== 'animal' || e.small) continue;
+      if (Math.random() > (W.forceAnimals ? 1 : .4)) return;
+      W.annoy = W.t + 9000;
+      if (e.sprite === 'camel') { Sfx.play('camel'); W.fxs.push({ k: 'groan', e, t: W.t }); }
+      else if (e.sprite === 'horse') { Sfx.play('stomp'); W.fxs.push({ k: 'dust', e, t: W.t }); }
+      return;
+    }
+  }
+  function spit(e) {
+    const S = H.state(); S.flags.spat = 1; H.changed(); Sfx.play('spit');
+    W.fxs.push({ k: 'spit', e, t: W.t, to: { x: W.p.x, y: W.p.y } });
+    say(['>The camel spits at you! Camels spit when someone crowds them. Give them room.'], null, endDlg);
+  }
+  const FOOD = ['foodman', 'fruit', 'supplier'];
+  function dogSniff() {
+    if (!W.dog || W.t < (W.sniffT || 0)) return;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      const e = entAt(W.dog.tx + dx, W.dog.ty + dy);
+      if (e && (e.type === 'stall' || FOOD.includes(e.id))) { W.sniffT = W.t + 12000; W.dogFx = { k: 'sniff', t: W.t }; Sfx.play('sniff'); return; }
+    }
+  }
+  function faithTick() {
+    const f = W && W.m.faith; if (!f || H.state().pre) return;
+    if (W.faithAt === undefined) W.faithAt = W.t + 7000;
+    if (W.t < W.faithAt || W.dlg) return;
+    W.faithAt = W.t + 45000; Sfx.play(f); caption(WORLD.faithText[f]);
+  }
+  function caption(text) {
+    let c = el.screen.querySelector('.soundcap');
+    if (!c) { c = document.createElement('div'); c.className = 'soundcap'; c.setAttribute('role', 'status'); el.screen.appendChild(c); }
+    c.textContent = '♪ ' + text; c.hidden = false; clearTimeout(capT); capT = setTimeout(() => { c.hidden = true; }, 5500);
+  }
+  let capT = 0;
+  /* ---------- passport stamps ---------- */
+  const STAMP = {
+    khanbaliq: ['...##...', '.######.', '########', '.#.##.#.', '.######.', '########', '.#....#.', '.#.##.#.'],
+    ganzhou: ['########', '#......#', '#.####.#', '#.#..#.#', '#.#..#.#', '#.####.#', '#......#', '########'],
+    shazhou: ['........', '.######.', '##.##.##', '#..##..#', '#..##..#', '########', '########', '........'],
+    lop: ['........', '...#....', '..###...', '..###...', '.#####..', '....###.', '.#######', '########'],
+    kashgar: ['...##...', '..####..', '.######.', '.######.', '########', '#.#..#.#', '#.#..#.#', '########'],
+    issykkul: ['........', '.#..#..#', '#.##.##.', '........', '.#..#..#', '#.##.##.', '........', '########'],
+    urgench: ['...##...', '...##...', '..####..', '...##...', '...##...', '...##...', '..####..', '.######.'],
+    tana: ['...#....', '...##...', '...###..', '...#....', '########', '.######.', '..####..', '#.#.#.#.'],
+    pamir: ['....#...', '...###..', '..##.##.', '.##...#.', '.#..#..#', '##.###.#', '#.#####.', '########'],
+    persia: ['...##...', '..####..', '.##..##.', '##....##', '#..##..#', '#..##..#', '#..##..#', '########'],
+    trebizond: ['#.#..#.#', '######.#', '#....#.#', '#.##.#.#', '#.##.###', '#....#.#', '######.#', '########'],
+    constantinople: ['...#....', '..###...', '.#####..', '#######.', '#.#.#.##', '########', '#.#.#.#.', '########']
+  };
+  const INK = ['#ff4df0', '#19e3ff', '#ffe84a', '#62ff3d', '#ff9f1c'];
+  function stampList(S) {
+    const sc = id => STORY.scenes[id].place;
+    return [...new Set(Engine.COMMON.map(sc).concat(['kashgar'], S.route ? Engine.BRANCH[S.route].map(sc) : ['?1', '?2', '?3'], ['constantinople']))];
+  }
+  function stampsHtml(S) {
+    return `<div class="stamps">${stampList(S).map((id, i) => {
+      const got = S.flags['v_' + id] || (id === 'constantinople' && S.ended === 'arrived'), name = STORY.places[id] ? STORY.places[id].name : 'Not chosen yet';
+      if (!got || !STAMP[id]) return `<figure class="stamp empty"><div class="st-box" aria-hidden="true">?</div><figcaption>${esc(name)}</figcaption></figure>`;
+      const ink = INK[i % INK.length], rot = ((Engine.hashStr(id) % 15) - 7);
+      const px = STAMP[id].map((r, y) => [...r].map((ch, x) => ch === '#' ? `<rect x="${10 + x * 2}" y="${10 + y * 2}" width="2" height="2"/>` : '').join('')).join('');
+      return `<figure class="stamp"><svg viewBox="0 0 36 36" class="st-svg" style="transform:rotate(${rot}deg)" role="img" aria-label="Stamp from ${esc(name)}"><circle cx="18" cy="18" r="16" fill="none" stroke="${ink}" stroke-width="1.6" stroke-dasharray="3 1.4"/><circle cx="18" cy="18" r="13" fill="none" stroke="${ink}" stroke-width=".6"/><g fill="${ink}" shape-rendering="crispEdges">${px}</g></svg><figcaption>${esc(name)}</figcaption></figure>`;
+    }).join('')}</div>`;
   }
   function curioText() {
     const n = (H.state().eggs || []).length;
@@ -787,6 +915,9 @@ const RPG = (function () {
   /* ---------- hooks for the browser tests ---------- */
   const test = {
     state: () => H && H.state(),
+    faith() { W.faithAt = 0; },
+    animals(on) { W.forceAnimals = !!on; W.annoy = 0; },
+    fx: () => W && { fxs: W.fxs.map(f => f.k), dog: !!W.dog, dogFx: W.dogFx ? W.dogFx.k : null, month: W.month },
     info() { if (!W) return null; const S = H.state(); return { pet: W.pet ? W.pet.sprite : null, map: W.mapId, x: W.p.x, y: W.p.y, dir: W.p.dir, moving: W.p.moving || W.path.length > 0 || !!W.goal, dlg: W.dlg ? W.dlg.mode : null, over: W.over ? W.over.kind : null, view: W.view, touch: W.touch, ready: World.ready(WORLD, S, W.mapId), held: World.held(S), heard: Object.keys(World.heard(S, W.mapId)), pre: !!S.pre, progress: World.progress(WORLD, S, W.mapId), cards: (S.cards || []).length }; },
     /* make a decision or pick a road, as the gates and offers do, for whole-journey tests */
     commit(c) { H.commit(c); }, road(r) { H.road(r); },
@@ -822,7 +953,7 @@ const RPG = (function () {
   };
 
   return {
-    shell, mount, unmount, test: TEST ? test : undefined, active: () => !!W, refit() { if (W) { W.sideH = 0; layout(); } },
+    shell, mount, unmount, stampsHtml, test: TEST ? test : undefined, active: () => !!W, refit() { if (W) { W.sideH = 0; layout(); } },
     /* the page layer uses these for the birth lottery, which happens inside the first place */
     over(kind, html, bare, onClose, label) { if (W) openOver(kind, html, () => { if (onClose) onClose(); endDlg(); }, { bare: !!bare, label }); },
     closeOver() { if (W && W.over) { W.over.since = 0; closeOver(); } },

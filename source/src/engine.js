@@ -100,6 +100,7 @@ const Engine = (function () {
     if (ch.kind === 'death') {
       s.deaths++; addFate(s, ch.fate);
       if (s.dog) s.dog.mood = Math.max(0, s.dog.mood - 1);   // a lost life is hard on your dog too
+      s.deadAt = (s.deadAt || []).concat(sc.place);           // for the X marks on the map
       out.died = true; out.fate = ch.fate;
       return out;
     }

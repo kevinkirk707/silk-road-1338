@@ -42,7 +42,7 @@ const World = (function () {
     return null;
   }
   const roleOk = (o, role) => (!o.roles || o.roles.includes(role)) && (!o.notRoles || !o.notRoles.includes(role));
-  const talks = e => !!(e.lines || e.offers || e.kind === 'source' || e.claim || e.card || e.lottery || e.sight || e.see || e.stray);
+  const talks = e => !!(e.lines || e.offers || e.kind === 'source' || e.claim || e.card || e.lottery || e.sight || e.see || e.stray || e.silkboard);
 
   /* "@role" becomes the line for this rank. Empty lines drop out. */
   function resolve(list, roleMap, role) {
@@ -161,6 +161,7 @@ const World = (function () {
   function* texts(world) {
     for (const [k, v] of Object.entries(world.help)) yield ['help.' + k, v, 'prose'];
     for (const k of ['locked', 'talkFirst', 'readyLine', 'askFirst', 'pre', 'wrongMatch']) yield [k, world[k], 'prose'];
+    for (const [k, t] of Object.entries(world.faithText || {})) yield ['faithText.' + k, t, 'prose'];
     for (const k of Object.keys(world.judge.q)) { yield ['judge.q.' + k, world.judge.q[k], 'ask']; yield ['judge.yes.' + k, world.judge.yes[k], 'prose']; yield ['judge.no.' + k, world.judge.no[k], 'prose']; }
     for (const [id, c] of Object.entries(world.cards)) { yield [`cards.${id}.name`, c.name, 'name']; yield [`cards.${id}.text`, c.text, 'prose']; }
     for (const [id, c] of Object.entries(world.sights || {})) { yield [`sights.${id}.name`, c.name, 'name']; yield [`sights.${id}.text`, c.text, 'prose']; yield [`sights.${id}.where`, c.where, 'prose']; yield [`sights.${id}.src`, c.src, 'name']; }
@@ -176,6 +177,7 @@ const World = (function () {
       for (const e of (m.base || m.ents).concat(m.rankEnts || [])) {
         const at = `${id}.${e.id}`;
         if (e.giftLine) yield [at + '.giftLine', e.giftLine, 'prose'];
+        for (const [r, t] of Object.entries(e.rankLine || {})) yield [at + '.rankLine.' + r, t, 'prose'];
         if (e.name) yield [at + '.name', e.name, 'name'];
         for (const t of e.lines || []) if (t[0] !== '@') yield [at + '.lines', t, 'prose'];
         if (e.as) yield [at + '.as', e.as, 'name'];

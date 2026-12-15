@@ -39,6 +39,21 @@ World.arrange(WORLD, { pre: true });
 WORLD.maps.s1.ents.some(e => e.stray) && !Object.values(WORLD.maps).some(m => m.ents.some(e => e.rank)) ? ok('before the lottery, no rank-only people stand anywhere') : fail('rank people appear before the lottery');
 if (!sectionFails) ok('every rank meets at least two rank-only people on each road, each on open ground');
 
+// silk prices never fall going west, and the east is the cheapest place to buy
+const sp = WORLD.silkPrice, east = ['s1', 's2'], mid = ['kashgar'], west = { N: ['n2', 'n3'], S: ['p2', 'p3'] };
+for (const r of ['N', 'S']) { const seq = east.concat(mid, west[r]).map(m => sp[m]); if (seq.some((v, i) => i && v < seq[i - 1])) fail(`silk prices fall going west on the ${r} road: ${seq}`); }
+Object.keys(sp).every(m => WORLD.maps[m].ents.some(e => e.silkboard)) ? ok('every silk price has a market board, and prices rise from 1 in the east to 4 in the west') : fail('a silk price has no board');
+// every place with a faith sound has a caption, so sound never carries something the screen does not show
+const fsrc = fs.readFileSync(__dirname + '/../src/sfx.js', 'utf8');
+const faiths = Object.values(WORLD.maps).filter(m => m.faith);
+faiths.every(m => WORLD.faithText[m.faith] && new RegExp('\\n    ' + m.faith + '\\(\\) \\{').test(fsrc)) ? ok(`${faiths.length} places have a sound of worship with an on-screen caption`) : fail('a faith sound is missing its caption or its sound');
+const rl = Object.values(WORLD.maps).reduce((a, m) => a.concat(m.ents.filter(e => e.rankLine)), []);
+rl.length >= 6 && rl.every(e => E.ROLE_ORDER.every(r => e.rankLine[r])) ? ok(`${rl.length} people treat each of the four ranks differently`) : fail('rank lines missing a rank');
+// every stop on both roads has a passport stamp
+const rsrc = fs.readFileSync(__dirname + '/../src/rpg.js', 'utf8'), stampKeys = (rsrc.match(/const STAMP = \{([\s\S]*?)\n  \};/)[1].match(/^\s+(\w+): \[/gm) || []).map(x => x.trim().replace(/: \[$/, ''));
+const placesAll = [...new Set(E.COMMON.concat(E.BRANCH.N, E.BRANCH.S).map(id => STORY.scenes[id].place).concat(['kashgar', 'constantinople']))];
+const noStamp = placesAll.filter(pl => !stampKeys.includes(pl)); noStamp.length ? fail('no passport stamp for ' + noStamp.join(', ')) : ok(`${placesAll.length} places each have their own passport stamp`);
+
 section('2. Story paths');
 const SC = STORY.scenes, ids = Object.keys(SC);
 for (const [id, sc] of Object.entries(SC)) {

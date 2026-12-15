@@ -491,3 +491,15 @@ body.stopview .mapwrap { display: none; }
 .ach-pts { display: inline-block; min-width: 3.2rem; font-weight: 700; color: var(--date); }
 @media (prefers-reduced-motion: reduce) { .readybar, .choice.hint { animation: none; } }
 .jd.goal { border-radius: 2px; border-color: var(--date); }
+
+/* Revision 8: sound captions, stamps, death marks */
+.soundcap { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); max-width: 92%; line-height: 1.3; font-size: .9rem; color: #fff; background: rgba(0,0,0,.72); border: 1px solid var(--vocab); padding: .3rem .7rem; border-radius: 6px; text-align: center; pointer-events: none; }
+.soundcap[hidden] { display: none; }
+.stamps { display: grid; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: .5rem; margin: .4rem 0 .8rem; }
+.stamp { margin: 0; text-align: center; }
+.stamp .st-svg, .stamp .st-box { width: 64px; height: 64px; display: block; margin: 0 auto; }
+.stamp .st-box { border: 2px dashed rgba(255,255,255,.3); border-radius: 50%; color: rgba(255,255,255,.4); font-size: 1.6rem; line-height: 60px; }
+.stamp figcaption { font-size: .72rem; margin-top: .2rem; line-height: 1.2; }
+.stamp.empty figcaption { opacity: .55; }
+.map .deathx { fill: none; stroke: #ff4040; stroke-linecap: round; filter: drop-shadow(0 0 3px #ff4040); }
+.bori-line { color: var(--people); font-style: italic; }

@@ -69,7 +69,24 @@ const Sfx = (function () {
     sheep() { growl(330, 300, 0, .4, .04, 38, 1500); },
     water() { tone(420, 0, .09, 'sine', .06, 900); noise(.03, .14, .018, 'bandpass', 1500); },
     fire() { for (let i = 0; i < 6; i++) noise(i * .06 + ((i * 37) % 5) * .008, .012, .05, 'highpass', 3200); noise(0, .4, .012, 'lowpass', 500); },
-    creak() { growl(180, 140, 0, .28, .03, 6, 900); }
+    creak() { growl(180, 140, 0, .28, .03, 6, 900); },
+    bark() { growl(560, 400, 0, .09, .05, 40, 2400); growl(540, 380, .15, .09, .045, 40, 2400); },
+    sniff() { for (let i = 0; i < 3; i++) noise(i * .08, .04, .02, 'highpass', 3200); },
+    stomp() { for (const a of [0, .2]) { tone(70, a, .09, 'sine', .08, 48); noise(a, .06, .03, 'lowpass', 420); } },
+    spit() { growl(120, 80, 0, .3, .05, 12); noise(.25, .16, .05, 'bandpass', 2300, 2); },
+    gong() { tone(98, 0, 3.4, 'sine', .08); tone(196.6, 0, 2.8, 'sine', .03); tone(270, 0, 2.2, 'sine', .022); tone(529, 0, 1.2, 'sine', .01); },
+    bell() { for (const a of [0, 1.1]) { tone(587, a, 2.4, 'sine', .045); tone(1174, a, 1.4, 'sine', .018); tone(1409, a, 1, 'sine', .012); tone(293, a, 2.6, 'sine', .02); } },
+    board() { [0, .32, .64, .8, .96, 1.28, 1.44, 1.6, 1.92].forEach(a => { tone(330, a, .07, 'triangle', .055, 290); noise(a, .03, .03, 'bandpass', 1200, 2); }); },
+    call() {
+      // a far-off singing voice: one held, rising and falling line, softened by distance
+      const t = ctx.currentTime, o = ctx.createOscillator(), v = ctx.createOscillator(), vg = ctx.createGain(), f1 = ctx.createBiquadFilter(), lp = ctx.createBiquadFilter(), g = ctx.createGain();
+      o.type = 'sawtooth'; v.frequency.value = 5.2; vg.gain.value = 4; v.connect(vg); vg.connect(o.frequency);
+      const line = [[247, 0], [277, .7], [294, 1.3], [277, 2.4], [247, 2.9], [220, 3.6]];
+      o.frequency.setValueAtTime(line[0][0], t); for (const [f, a] of line.slice(1)) o.frequency.setTargetAtTime(f, t + a, .12);
+      f1.type = 'bandpass'; f1.frequency.value = 760; f1.Q.value = 3; lp.type = 'lowpass'; lp.frequency.value = 1300;
+      g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(.04, t + .5); g.gain.setValueAtTime(.04, t + 3.6); g.gain.exponentialRampToValueAtTime(.0001, t + 4.6);
+      o.connect(f1); f1.connect(lp); lp.connect(g); g.connect(fx); o.start(t); v.start(t); o.stop(t + 4.7); v.stop(t + 4.7);
+    }
   };
   /* a footstep sounds like the ground under it */
   const STEPS = {

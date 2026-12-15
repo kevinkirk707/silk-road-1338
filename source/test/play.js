@@ -66,6 +66,46 @@ const URL = 'http://localhost:8765/index.html';
   ok(await p.evaluate(() => !!document.querySelector('#rpg-dlg .choice.hint')), 'after nine quiet seconds, a pointing hand marks a good question to ask');
   await p.screenshot({ path: path.join(__dirname, '..', 'build', 'r7-hint.png') }); await clear();
   ok(errs.length === 0, 'no page errors with the dog, rank people, banner, and hints' + (errs.length ? ' BUT ' + errs.slice(0, 3).join(' | ') : ''));
+  // ---------- revision 8 ----------
+  const KEY = { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight' }, BACKK = { up: 'ArrowDown', down: 'ArrowUp', left: 'ArrowRight', right: 'ArrowLeft' };
+  const goMap = async (id, route) => { await p.evaluate(([id, r]) => { const S = RPG.test.state(); if (r) S.route = r; Engine.enter(STORY, S, id); document.querySelector('[data-act="mode"]').click(); document.querySelector('[data-act="mode"]').click(); }, [id, route]); await sleep(500); await clear(); };
+  const dlgText = () => p.evaluate(() => (document.querySelector('#rpg-dlg') || {}).innerText || '');
+  const toAsk = async () => { for (let i = 0; i < 6; i++) { const d = await info(); if (d.dlg === 'ask') return true; if (!d.dlg) return false; await p.keyboard.press(' '); await sleep(250); } return false; };
+  await p.evaluate(() => RPG.test.faith()); await sleep(400);
+  ok(await p.evaluate(() => { const c = document.querySelector('.soundcap'); return c && !c.hidden && /temple gong/.test(c.innerText); }), 'a temple gong sounds in Shazhou, with a caption on the picture');
+  await p.evaluate(() => RPG.test.go('calf')); await sleep(400);
+  ok(/camel calf/.test(await dlgText()), 'a Bactrian camel calf stands by its mother in Shazhou'); await clear();
+  await p.evaluate(() => { RPG.test.state().flags.spat = 0; RPG.test.go('qcamel'); }); await sleep(400); await clear();
+  let dd = (await info()).dir; await p.keyboard.press(KEY[dd]); await sleep(400);
+  ok(/spits at you/.test(await dlgText()), 'walking into a camel gets you spat on (once)'); await clear();
+  await p.evaluate(() => RPG.test.animals(true));
+  await p.keyboard.press(BACKK[dd]); await sleep(320); await p.evaluate(() => RPG.test.animals(true)); await p.keyboard.press(KEY[dd]); await sleep(320);
+  ok((await p.evaluate(() => RPG.test.fx().fxs)).includes('groan'), 'a camel groans when you crowd it'); await p.evaluate(() => RPG.test.animals(false));
+  await p.screenshot({ path: path.join(__dirname, '..', 'build', 'r8-s3.png') });
+  // rank lines
+  await p.evaluate(() => { RPG.test.state().role = 'envoy'; }); await goMap('s1');
+  await p.evaluate(() => RPG.test.go('guard')); await sleep(400);
+  ok(/bows low/.test(await dlgText()), "the gate guard bows to an envoy's aide"); await clear(); await clear();
+  // silk: buy in the east, sell in the west
+  await p.evaluate(() => { const S = RPG.test.state(); S.silver = 5; S.flags.bolts = 0; });
+  await p.evaluate(() => RPG.test.go('silkboard')); await sleep(400);
+  ok(/sells for 1/.test(await dlgText()), 'the Khanbaliq silk board shows the price of a bolt');
+  await toAsk(); await p.click('[data-rpg="opt"][data-i="0"]'); await sleep(300); await clear();
+  ok(await p.evaluate(() => { const S = RPG.test.state(); return S.flags.bolts === 1 && S.silver === 4 && /extra bolt/.test(document.querySelector('#rpg-goal').innerText); }), 'buying a bolt costs 1 and the goal panel says you carry it');
+  await goMap('n3', 'N'); await p.evaluate(() => RPG.test.go('silkboard')); await sleep(400);
+  await toAsk(); await p.click('[data-rpg="opt"][data-i="0"]'); await sleep(300); await clear();
+  ok(await p.evaluate(() => { const S = RPG.test.state(); return S.silver === 8 && S.flags.soldWest && !S.flags.bolts; }), 'selling it in Tana pays 4, a profit of 3');
+  // passport stamps
+  await p.keyboard.press('j'); await sleep(300);
+  ok(await p.evaluate(() => document.querySelectorAll('#rpg-over .stamp svg').length >= 3), 'the journal shows passport stamps for the places you reached'); 
+  await p.screenshot({ path: path.join(__dirname, '..', 'build', 'r8-stamps.png') }); await clear();
+  // seasons and the night sky
+  await goMap('s4'); ok(/North Star/.test(await p.evaluate(() => document.querySelector('#rpg-goal').innerText)), 'at night in the desert, the goal panel points to the North Star to find west');
+  await p.screenshot({ path: path.join(__dirname, '..', 'build', 'r8-night.png') });
+  await goMap('p2', 'S'); ok((await p.evaluate(() => RPG.test.fx().month)) === 0, 'Persia in January draws as winter, with cold breath');
+  await p.screenshot({ path: path.join(__dirname, '..', 'build', 'r8-winter.png') });
+  await goMap('s5'); await p.screenshot({ path: path.join(__dirname, '..', 'build', 'r8-heat.png') });
+  ok(errs.length === 0, 'no page errors with silk, sounds, stamps, animals, and seasons' + (errs.length ? ' BUT ' + errs.slice(0, 3).join(' | ') : ''));
   // sandboxed frame start, as the artifact viewer shows the game
   const f = await b.newPage({ viewport: { width: 1366, height: 768 } });
   await f.setContent(`<iframe sandbox="allow-scripts" style="width:1340px;height:740px;border:0" src="${URL}?test=1#quiet"></iframe>`); await sleep(1200);
@@ -112,7 +152,7 @@ const URL = 'http://localhost:8765/index.html';
         if (opts.dieAt === st.scene && !log.died) c = await q.evaluate(id => STORY.scenes[id].choices.find(x => x.kind === 'death').id, st.scene);
         if (opts.pick && opts.pick[st.scene]) c = opts.pick[st.scene];
         await q.evaluate(c => RPG.test.commit(c), c); await sleep(350);
-        if (await q.evaluate(() => !!document.querySelector('#stage [data-act="retry"]'))) { log.why = await q.evaluate(() => document.querySelector('#stage').innerText); log.died = true; await q.click('#stage [data-act="retry"]'); await sleep(450); log.retried = (await q.evaluate(() => RPG.test.state().scene)) === st.scene; continue; }
+        if (await q.evaluate(() => !!document.querySelector('#stage [data-act="retry"]'))) { log.why = await q.evaluate(() => document.querySelector('#stage').innerText); log.died = true; await q.click('#stage [data-act="retry"]'); await sleep(450); log.marks = await q.evaluate(() => document.querySelectorAll('#deathmarks path').length); log.retried = (await q.evaluate(() => RPG.test.state().scene)) === st.scene; continue; }
         if (await q.evaluate(() => !!document.querySelector('#stage [data-act="next"]'))) { await q.click('#stage [data-act="next"]'); await sleep(400); }
         continue;
       }
@@ -129,6 +169,8 @@ const URL = 'http://localhost:8765/index.html';
   if (process.env.DBG) console.log('WHY', (north.why||'').slice(0,900), '\nFINAL', (north.final||'').slice(0,1500), '\nSOUTH', (south.final||'').slice(0,300));
   ok(/Why did I die\?/i.test(north.why || '') && /The strongest choice/i.test(north.why || '') && /deserved your trust/.test(north.why || ''), 'the death page compares your choice with the strongest one and names the sources to trust');
   ok(/Your score: \d+ points/i.test(north.final || '') && /Achievements added \d+ bonus points/.test(north.final || ''), 'the ending shows a score with bonus points from achievements');
+  ok(north.marks >= 1, 'the map marks the place where you lost a life with a red X');
+  ok(/Your passport/i.test(north.final || ''), 'the ending shows your passport stamps');
   ok(/Bori the dog/i.test(north.final || '') && /A friend you missed/i.test(south.final || ''), 'the ending tells what happened to Bori, or that you missed him');
   ok(/Earned\./.test(north.final || '') && /Find all 5 curiosities/.test(north.final || ''), 'earned achievements say so, and locked ones say how to earn them');
   ok(/Constantinople/.test(south.end), 'the south road plays through to Constantinople' + (south.end && !/Constantinople/.test(south.end) ? ' BUT ' + south.end : ''));

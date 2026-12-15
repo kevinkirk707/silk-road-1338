@@ -79,6 +79,7 @@
     for (const leg of ['common', 'north', 'south']) html += `<path class="road" id="road-${leg}" d="${m.routes[leg]}"/>`;
     for (const leg of ['common', 'north', 'south']) html += `<path class="lit" id="lit-${leg}" d=""/>`;
     html += STOPS.map(([k]) => `<circle class="stop" id="stop-${k}" cx="${m.places[k].x}" cy="${m.places[k].y}"/>`).join('');
+    html += `<g id="deathmarks"></g>`;
     html += `<circle class="here" id="here" cx="-50" cy="-50"/><circle class="here-dot" id="heredot" cx="-50" cy="-50"/>`;
     html += STOPS.map(([k, name, dx, dy, anchor, major]) => `<text class="lbl${major ? '' : ' minor'}" id="lbl-${k}" data-k="${k}" data-dx="${dx}" data-dy="${dy}" data-a="${anchor}" x="${m.places[k].x}" y="${m.places[k].y}" text-anchor="${anchor}">${name}</text>`).join('');
     mapSvg.innerHTML = html;
@@ -113,7 +114,8 @@
     const set = (sel, fn) => mapSvg.querySelectorAll(sel).forEach(fn);
     set('.land, .water', el => el.style.strokeWidth = 1 * u);
     set('.road', el => { el.style.strokeWidth = 1.4 * u; el.style.strokeDasharray = `${3 * u} ${5 * u}`; });
-    set('.lit', el => el.style.strokeWidth = (wide ? 3 : 2.6) * u);
+    set('.lit', el => { el.style.strokeWidth = (wide ? 3 : 2.6) * u; el.style.strokeDasharray = `${.01 * u} ${4.4 * u}`; });
+    deathMarks(u);
     set('.stop', el => { el.setAttribute('r', (wide ? 4 : 3.4) * u); el.style.strokeWidth = 1.5 * u; });
     set('.here', el => { el.style.strokeWidth = 2 * u; el.style.setProperty('--r0', (5 * u) + 'px'); el.style.setProperty('--r1', (17 * u) + 'px'); el.setAttribute('r', 8 * u); });
     set('.here-dot', el => el.setAttribute('r', 3.2 * u));
@@ -145,8 +147,14 @@
     for (let x = 0; x < end; x += step) { const p = path.getPointAtLength(x); d += (d ? 'L' : 'M') + p.x.toFixed(1) + ',' + p.y.toFixed(1); }
     const p = path.getPointAtLength(end); return d + 'L' + p.x.toFixed(1) + ',' + p.y.toFixed(1);
   }
+  /* a red X on the map wherever you lost a life */
+  function deathMarks(u) {
+    const g = $('#deathmarks'); if (!g) return; u = u || (vb ? vb[2] / mapWidth() : 1);
+    const at = [...new Set((S && S.deadAt) || [])].filter(k => MAP.places[k]);
+    g.innerHTML = at.map(k => { const p = MAP.places[k], r = 4.2 * u; return `<path class="deathx" d="M${p.x - r},${p.y - r}L${p.x + r},${p.y + r}M${p.x + r},${p.y - r}L${p.x - r},${p.y + r}" style="stroke-width:${1.8 * u}px"><title>You lost a life here</title></path>`; }).join('');
+  }
   function updateMap(instant) {
-    moveCamera(instant);
+    moveCamera(instant); deathMarks();
     let place = null, route = null, whole = false;
     if (!S || ['title', 'world', 'lottery'].includes(V.name)) whole = true;
     else if (V.name === 'et' || V.name === 'final') { place = S.ended === 'relay' ? 'kashgar' : 'constantinople'; route = S.route; }
@@ -287,6 +295,7 @@
     { id: 'et', name: 'Strong argument', how: 'Get all three exit ticket parts on the first try.', pts: 30, got: () => S.et.length === 3 && S.et.every(Boolean) },
     { id: 'eggs', name: 'Curious mind', how: 'Find all 5 curiosities.', pts: 25, got: () => (S.eggs || []).length >= 5 },
     { id: 'bori', name: 'Best friend', how: 'Bring Bori the dog to the end happy and healthy.', pts: 30, got: () => S.dog && S.dog.mood >= 2 },
+    { id: 'silk', name: 'Silk trader', how: 'Buy extra silk in the east and sell it in the west.', pts: 25, got: () => !!S.flags.soldWest },
     { id: 'rank', name: 'Your own road', how: 'Meet every person that only your rank can meet.', pts: 20, got: () => { const mine = rankPeople(S.role, S.route); return mine.length > 0 && mine.every(k => S.flags['g_' + k]); } },
     { id: 'roads', name: 'Both roads', how: 'Finish once by the north road and once by the south road.', pts: 40, got: () => past().roads.N && past().roads.S },
     { id: 'ranks', name: 'Every rank', how: 'Finish the game as all four ranks.', pts: 60, got: () => E.ROLE_ORDER.every(r => past().ranks[r]) }
@@ -463,6 +472,7 @@
       const miss = sound ? `Your choice was sound. You had too little silver to pay for it, and the work took strength that you no longer had.` : sc.miss[ch.id];
       return `${whereLine(sc.place, sc.date)}<h1 class="h death" data-say>${esc(curly(f.line))}</h1>
         <div class="read" data-say>${paras(f.text)}</div>
+        ${S.dog ? `<p class="bori-line" data-say>Bori whines and licks your hand. He will wait with you at the start of this place.</p>` : ''}
         ${whyBox(o, sc, ch, sound)}
         ${cerCard(sc, (o.review || []).some(x => x.g === 0) ? null : miss, sound)}
         ${reviewHtml(o.review, true)}
@@ -506,6 +516,7 @@
         ${codeBox(code, 'Final travel code for your teacher')}
         ${boriBox()}
         ${scoreBox(code)}
+        <section class="box"><h2>Your passport</h2>${RPG.stampsHtml(S)}</section>
         ${statLine(` · ${S.route === 'N' ? 'North road' : S.route === 'S' ? 'South road' : 'To Kashgar'}`)}
         <h2 class="label">Decisions, first try</h2>
         <div class="scroll"><table><tbody>${rows}</tbody></table></div>
