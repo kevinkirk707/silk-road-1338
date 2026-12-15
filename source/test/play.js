@@ -203,6 +203,18 @@ const URL = 'http://localhost:8765/index.html';
   for (const sc of ['s1', 's2', 's3', 's4', 's5', 'n1', 'n2', 'n3', 'p1', 'p2', 'p3']) { await rd.evaluate(id => { const S = RPG.test ? RPG.test.state() : null; }, sc); }
   readOk = await rd.evaluate(() => /Step 1/.test(document.querySelector('#stage').innerText) ? 1 : 0);
   ok(readOk && !re.length, 'Read mode shows the place as text, with Step 1 and no errors');
+  // Read mode gets the extras too: the stray dog, silk trading, rank-only people, worship sounds as text
+  const rtxt = () => rd.evaluate(() => document.querySelector('#stage').innerText);
+  ok(/A stray dog/i.test(await rtxt()) && /Silk prices/i.test(await rtxt()) && /temple gong/.test(await rtxt()), 'Read mode shows the stray dog, the silk prices, and the temple gong');
+  await rd.click('[data-act="adopt"]'); await sleep(300);
+  ok(await rd.evaluate(() => !!RPG.test.state().dog) && /Bori walks beside you/.test(await rtxt()), 'Read mode can share bread with the dog, and Bori joins');
+  await rd.evaluate(() => { const S = RPG.test.state(); S.silver = 3; S.role = 'envoy'; document.querySelector('[data-act="mode"]').click(); document.querySelector('[data-act="mode"]').click(); }); await sleep(400);
+  await rd.click('[data-act="silkBuy"]'); await sleep(300);
+  ok(await rd.evaluate(() => RPG.test.state().flags.bolts === 1 && RPG.test.state().silver === 2), 'Read mode can buy a bolt of silk');
+  ok(/Only an envoy's aide meets this person/i.test(await rtxt()), "Read mode shows the person only an envoy's aide meets");
+  await rd.click('[data-act="rankMeet"]'); await sleep(300);
+  ok(await rd.evaluate(() => RPG.test.state().silver === 4), "talking with the post rider in Read mode gives the envoy's travel money once");
+  ok(!re.length, 'no errors in Read mode with the extras' + (re.length ? ' BUT ' + re[0] : ''));
   await b.close(); srv.close();
   console.log(fails ? `\n${fails} BROWSER CHECKS FAILED` : '\nBROWSER CHECKS PASSED');
   process.exit(fails ? 1 : 0);

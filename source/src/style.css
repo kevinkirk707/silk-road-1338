@@ -503,3 +503,5 @@ body.stopview .mapwrap { display: none; }
 .stamp.empty figcaption { opacity: .55; }
 .map .deathx { fill: none; stroke: #ff4040; stroke-linecap: round; filter: drop-shadow(0 0 3px #ff4040); }
 .bori-line { color: var(--people); font-style: italic; }
+.readybar.small { top: 4px; font-size: .72rem; padding: .15rem .5rem; white-space: nowrap; }
+.soundcap.small { bottom: 4px; font-size: .68rem; padding: .15rem .45rem; }

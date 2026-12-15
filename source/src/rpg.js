@@ -420,7 +420,8 @@ const RPG = (function () {
     }
     let bar = el.screen.querySelector('.readybar');
     if (!bar) { bar = document.createElement('div'); bar.className = 'readybar'; bar.setAttribute('role', 'status'); el.screen.appendChild(bar); }
-    bar.hidden = !(rdy && !S.pre); bar.textContent = 'Ready! Walk into a glowing exit to choose your way on. The road goes on west.';
+    const small = el.screen.clientHeight < 300;
+    bar.hidden = !(rdy && !S.pre); bar.classList.toggle('small', small); bar.textContent = small ? 'Ready! Walk into a glowing exit.' : 'Ready! Walk into a glowing exit to choose your way on. The road goes on west.';
     el.goal.innerHTML = journeyStrip() + `<p class="label">Goal here</p><ol class="steps${rdy && !S.pre ? ' ready' : ''}">${steps}</ol>${carry.length ? `<p class="carry">You carry: <b>${carry.join(', ')}</b></p>` : ''}${W.touch ? '' : '<p class="carry">Lost? Press <kbd>G</kbd> to walk to your next step.</p>'}`;
   }
   /* where you are on the whole road: Khanbaliq on the right, Constantinople on the left, as on a map */
@@ -774,7 +775,7 @@ const RPG = (function () {
   function caption(text) {
     let c = el.screen.querySelector('.soundcap');
     if (!c) { c = document.createElement('div'); c.className = 'soundcap'; c.setAttribute('role', 'status'); el.screen.appendChild(c); }
-    c.textContent = '♪ ' + text; c.hidden = false; clearTimeout(capT); capT = setTimeout(() => { c.hidden = true; }, 5500);
+    c.classList.toggle('small', el.screen.clientHeight < 300); c.textContent = '♪ ' + text; c.hidden = false; clearTimeout(capT); capT = setTimeout(() => { c.hidden = true; }, 5500);
   }
   let capT = 0;
   /* ---------- passport stamps ---------- */

@@ -511,6 +511,8 @@ body.stopview .mapwrap { display: none; }
 .stamp.empty figcaption { opacity: .55; }
 .map .deathx { fill: none; stroke: #ff4040; stroke-linecap: round; filter: drop-shadow(0 0 3px #ff4040); }
 .bori-line { color: var(--people); font-style: italic; }
+.readybar.small { top: 4px; font-size: .72rem; padding: .15rem .5rem; white-space: nowrap; }
+.soundcap.small { bottom: 4px; font-size: .68rem; padding: .15rem .45rem; }
 </style>
 </head>
 <body>
@@ -4924,7 +4926,8 @@ const RPG = (function () {
     }
     let bar = el.screen.querySelector('.readybar');
     if (!bar) { bar = document.createElement('div'); bar.className = 'readybar'; bar.setAttribute('role', 'status'); el.screen.appendChild(bar); }
-    bar.hidden = !(rdy && !S.pre); bar.textContent = 'Ready! Walk into a glowing exit to choose your way on. The road goes on west.';
+    const small = el.screen.clientHeight < 300;
+    bar.hidden = !(rdy && !S.pre); bar.classList.toggle('small', small); bar.textContent = small ? 'Ready! Walk into a glowing exit.' : 'Ready! Walk into a glowing exit to choose your way on. The road goes on west.';
     el.goal.innerHTML = journeyStrip() + `<p class="label">Goal here</p><ol class="steps${rdy && !S.pre ? ' ready' : ''}">${steps}</ol>${carry.length ? `<p class="carry">You carry: <b>${carry.join(', ')}</b></p>` : ''}${W.touch ? '' : '<p class="carry">Lost? Press <kbd>G</kbd> to walk to your next step.</p>'}`;
   }
   /* where you are on the whole road: Khanbaliq on the right, Constantinople on the left, as on a map */
@@ -5278,7 +5281,7 @@ const RPG = (function () {
   function caption(text) {
     let c = el.screen.querySelector('.soundcap');
     if (!c) { c = document.createElement('div'); c.className = 'soundcap'; c.setAttribute('role', 'status'); el.screen.appendChild(c); }
-    c.textContent = '♪ ' + text; c.hidden = false; clearTimeout(capT); capT = setTimeout(() => { c.hidden = true; }, 5500);
+    c.classList.toggle('small', el.screen.clientHeight < 300); c.textContent = '♪ ' + text; c.hidden = false; clearTimeout(capT); capT = setTimeout(() => { c.hidden = true; }, 5500);
   }
   let capT = 0;
   /* ---------- passport stamps ---------- */
@@ -5842,6 +5845,27 @@ const RPG = (function () {
       ${sc.meanwhile ? `<details class="more"><summary>${esc(STORY.meanwhile[sc.meanwhile].where)}</summary><p>${fmt(STORY.meanwhile[sc.meanwhile].text)}</p></details>` : ''}
       <div class="row"><button type="button" class="btn" data-act="next">Keep going west</button><button type="button" class="btn quiet" data-act="home">Stop here for today</button></div>`;
   }
+  /* Read mode gets the same extras as the walk-around picture: rank-only people, silk trading, Bori, and sounds */
+  function readExtras(id, m, strip) {
+    let h = '';
+    const f = m.faith && WORLD.faithText[m.faith]; if (f) h += `<p class="fine" data-say>♪ ${esc(f)}</p>`;
+    for (const e of m.ents.filter(e => e.rank)) {
+      const gk = 'g_' + id + '.' + e.id, done = S.flags[gk], art = /^[aeiou]/i.test(role().title) ? 'an' : 'a';
+      h += `<section class="box"><h2>Only ${art} ${esc(role().title.toLowerCase())} meets this person</h2><p data-say><b>${esc(e.name)}.</b> ${e.lines.map(t => fmt(strip(t))).join(' ')}</p>
+        ${done ? (e.giftLine ? `<p class="fine" data-say>${fmt(strip(e.giftLine))}</p>` : '') : `<div class="row"><button type="button" class="btn quiet" data-act="rankMeet" data-id="${e.id}">Talk with them</button></div>`}</section>`;
+    }
+    const price = WORLD.silkPrice[id];
+    if (price) {
+      const b = S.flags.bolts || 0, east = price <= 1;
+      h += `<section class="box"><h2>Silk prices</h2><p data-say>Here, one bolt of silk sells for ${price}. Silk costs more the farther west it goes.${b ? ` You carry ${b} extra ${b === 1 ? 'bolt' : 'bolts'}.` : ''}</p><div class="row">
+        ${east && b < WORLD.silkBuy && S.silver >= price ? `<button type="button" class="btn quiet" data-act="silkBuy">Buy a bolt for ${price}</button>` : ''}
+        ${!east && b ? `<button type="button" class="btn quiet" data-act="silkSell">Sell my silk for ${price} a bolt</button>` : ''}</div></section>`;
+    }
+    const stray = m.ents.find(e => e.stray);
+    if (stray && !S.dog) h += `<section class="box"><h2>A stray dog</h2><p data-say>A thin dog sniffs at your bag. It smells your bread.</p><div class="row"><button type="button" class="btn quiet" data-act="adopt">Share my bread</button></div></section>`;
+    if (S.dog) h += `<p class="bori-line" data-say>${S.dog.mood >= 3 ? 'Bori trots beside you, happy and strong.' : S.dog.mood === 2 ? 'Bori walks beside you. He is a little tired.' : 'Bori is thin and tired. Careful choices would help him.'}</p>`;
+    return h;
+  }
   /* Read mode: the same place as one page. People, questions, and answers are text, and stamps are menus. */
   function readPlace(sc) {
     const id = S.scene, m = WORLD.maps[id], J = WORLD.judge, st = World.stamps(S, id), ln = World.links(S, id), advs = World.advisers(WORLD, id), rdy = World.ready(WORLD, S, id);
@@ -5860,8 +5884,9 @@ const RPG = (function () {
       return sourceCard(src.id, src.says) + `<div class="field"><label for="m-${e.id}">Who here agrees with this source?</label><select id="m-${e.id}" data-match="${e.id}"${cur ? ' disabled' : ''}><option value="">Choose</option>${advs.map(a => `<option value="${a.id}"${cur === a.id ? ' selected' : ''}>${esc(World.advName(a))}</option>`).join('')}<option value="-">Nobody here</option></select></div>
         ${cur ? `<p class="match ok">Matched.</p>` : (V.miss === e.id ? `<p class="match no" role="alert">${esc(WORLD.wrongMatch)} ${esc(e.hint)}</p>` : '')}`;
     }).join('');
-    const others = m.ents.filter(e => !e.claim && e.kind !== 'gate' && e.lines && World.linesFor(e, S.role).length);
-    if (others.length) html += `<details class="more"><summary>Other people and things here</summary>${others.map(e => `<p data-say><b>${esc(e.name)}.</b> ${World.linesFor(e, S.role).map(t => fmt(strip(t))).join(' ')}</p>`).join('')}</details>`;
+    const others = m.ents.filter(e => !e.claim && !e.rank && e.kind !== 'gate' && e.lines && World.linesFor(e, S.role).length);
+    if (others.length) html += `<details class="more"><summary>Other people and things here</summary>${others.map(e => `<p data-say><b>${esc(e.name)}.</b> ${(e.rankLine && e.rankLine[S.role] ? [e.rankLine[S.role]] : []).concat(World.linesFor(e, S.role)).map(t => fmt(strip(t))).join(' ')}</p>`).join('')}</details>`;
+    html += readExtras(id, m, strip);
     for (const e of m.ents.filter(e => e.recall)) { const k = Object.keys(e.recall).find(k => { const [sc, c] = k.split('.'); return (S.picks || {})[sc] === c; }); if (k) html += `<p data-say><b>${esc(e.name)} remembers.</b> ${fmt(e.recall[k])}</p>`; }
     const looks = m.ents.filter(e => e.see);
     if (looks.length) html += `<details class="more"><summary>Look around</summary>${looks.map(e => `<p data-say><b>${esc(e.name)}.</b> ${e.see.map(t => fmt(strip(t))).join(' ')}</p>`).join('')}</details>`;
@@ -6264,6 +6289,14 @@ const RPG = (function () {
     unrelay() { S.ended = null; goScene('fork'); },
     road(el) { takeRoad(el.dataset.c); },
     toEt() { show('et', { part: 0, picked: null }); },
+    rankMeet(el) {
+      const id = S.scene, e = WORLD.maps[id].ents.find(x => x.id === el.dataset.id), gk = 'g_' + id + '.' + e.id; if (!e || S.flags[gk]) return;
+      S.flags[gk] = true; if (e.gift) { if (e.gift.silver) S.silver = Math.max(0, S.silver + e.gift.silver); if (e.gift.hearts) S.hearts = Math.min(E.MAX_HEARTS, S.hearts + e.gift.hearts); }
+      save(); render(true);
+    },
+    silkBuy() { const pr = WORLD.silkPrice[S.scene], b = S.flags.bolts || 0; if (pr > 1 || b >= WORLD.silkBuy || S.silver < pr) return; S.silver -= pr; S.flags.bolts = b + 1; S.flags.boughtSilk = 1; save(); render(true); },
+    silkSell() { const pr = WORLD.silkPrice[S.scene], b = S.flags.bolts || 0; if (pr <= 1 || !b) return; S.silver += pr * b; S.flags.bolts = 0; S.flags.soldSilk = (S.flags.soldSilk || 0) + pr * b; if (pr >= 4) S.flags.soldWest = 1; save(); render(true); },
+    adopt() { if (!S.dog) { S.dog = { name: 'Bori', mood: 2 }; save(); render(true); } },
     etPick(el) {
       if (V.picked) return;
       const i = V.part || 0, opt = STORY.exitTicket.parts[i].options.find(o => o.id === el.dataset.c);
