@@ -197,7 +197,7 @@
   }
   /* points: show every gain and loss as it happens */
   let ptsS = null, ptsParts = null;
-  const PTS_WHY = { dec: 'Strong decision', decW: 'Weak decision', st: 'Source judged right', stP: 'Right stamp, weaker reason', stW: 'Source judged wrong', ln: 'Real source matched', lnW: 'Wrong match', goods: 'New goods found', eggs: 'Curiosity found', deaths: 'Lost a life' };
+  const PTS_WHY = { dec: 'Strong decision', decW: 'Weak decision', st: 'Source judged right', stP: 'Right stamp, weaker reason', stW: 'Source judged wrong', ln: 'Real source matched', lnW: 'Wrong match', sort: 'Fact sorted right', sortW: 'Fact sorted wrong', goods: 'New goods found', eggs: 'Curiosity found', deaths: 'Lost a life' };
   function popPoints() {
     const now = E.pointParts(S);
     if (ptsS !== S || !ptsParts) { ptsS = S; ptsParts = now; return; }
@@ -397,6 +397,19 @@
       ${sc.meanwhile ? `<details class="more"><summary>${esc(STORY.meanwhile[sc.meanwhile].where)}</summary><p>${fmt(STORY.meanwhile[sc.meanwhile].text)}</p></details>` : ''}
       <div class="row"><button type="button" class="btn" data-act="next">Keep going west</button><button type="button" class="btn quiet" data-act="home">Stop here for today</button></div>`;
   }
+  /* Read mode sorting: one row per fact, two buttons, the same points */
+  function readSort(id, e) {
+    if (!e.sway) return '';
+    const rec = S.sortRec || {}, J = WORLD.judge, miss = readMiss;
+    const rows = Object.keys(e.asks).map(q => {
+      const k = id + '.' + e.id + '.' + q;
+      if (k in rec && (rec[k] === 1 || readSorted[k])) return `<li class="sorted ${e.sway[q] > 0 ? 'up' : 'down'}"><b>${e.sway[q] > 0 ? 'More believable' : 'Less believable'}:</b> <span data-say>${esc(J.q[q])}</span></li>`;
+      return `<li><span data-say>${esc(J.q[q])}</span> <button type="button" class="btn quiet small" data-act="sortPick" data-k="${k}" data-d="-1">Less believable</button> <button type="button" class="btn quiet small" data-act="sortPick" data-k="${k}" data-d="1">More believable</button>
+        ${miss === k ? `<span class="err" role="alert" data-say>Not quite. ${esc(WORLD.sortHint[q])}</span>` : ''}</li>`;
+    }).join('');
+    return `<div class="readsort"><p class="label">Sort the evidence</p><p class="fine" data-say>Does each answer make the claim more believable or less believable?</p><ul>${rows}</ul></div>`;
+  }
+  let readMiss = null; const readSorted = {};
   /* Read mode gets the same extras as the walk-around picture: rank-only people, silk trading, Bori, and sounds */
   function readExtras(id, m, strip) {
     let h = '';
@@ -428,6 +441,7 @@
       return `<section class="adv"><h2>${esc(World.advName(e))} <span class="tag">Made for this game</span></h2>
         <div data-say>${paras(World.helloFor(e, S.role).map(strip).concat([strip(e.claim)]))}</div>
         <dl class="qa" data-say>${qs.map(q => `<div><dt>${esc(J.q[q])}</dt><dd>${fmt(strip(e.asks[q]))}</dd></div>`).join('')}</dl>
+        ${readSort(id, e)}
         <div class="fields"><div class="field"><label for="v-${e.id}">Do you trust this source?</label><select id="v-${e.id}" data-stamp="${e.id}" data-part="t"><option value="">Choose</option><option value="1"${mine.t === 1 ? ' selected' : ''}>I trust this source.</option><option value="0"${mine.t === 0 ? ' selected' : ''}>I doubt this source.</option></select></div>
         <div class="field"><label for="r-${e.id}">Your best evidence is the answer to:</label><select id="r-${e.id}" data-stamp="${e.id}" data-part="r"><option value="">Choose</option>${qs.map(q => `<option value="${q}"${mine.r === q ? ' selected' : ''}>${esc(J.q[q])}</option>`).join('')}</select></div></div></section>`;
     }).join('');
@@ -848,6 +862,12 @@
     },
     silkBuy() { const pr = WORLD.silkPrice[S.scene], b = S.flags.bolts || 0; if (pr > 1 || b >= WORLD.silkBuy || S.silver < pr) return; S.silver -= pr; S.flags.bolts = b + 1; S.flags.boughtSilk = 1; save(); render(true); },
     silkSell() { const pr = WORLD.silkPrice[S.scene], b = S.flags.bolts || 0; if (pr <= 1 || !b) return; S.silver += pr * b; S.flags.bolts = 0; S.flags.soldSilk = (S.flags.soldSilk || 0) + pr * b; if (pr >= 4) { S.flags.soldWest = 1; E.award(S, 'a_silk', 25, 'Achievement: Silk trader'); } save(); render(true); },
+    sortPick(el) {
+      const k = el.dataset.k, [id, adv, q] = k.split('.'), e = WORLD.maps[id].ents.find(x => x.id === adv), ok = e.sway[q] === +el.dataset.d;
+      S.sortRec = S.sortRec || {}; if (!(k in S.sortRec)) S.sortRec[k] = ok ? 1 : 0;
+      if (ok) { readSorted[k] = 1; readMiss = null; } else readMiss = k;
+      save(); updateHud(); render(true);
+    },
     adopt() { if (!S.dog) { S.dog = { name: 'Bori', mood: 2 }; E.award(S, 'bori', 10, 'Bori joins you'); save(); render(true); } },
     etPick(el) {
       if (V.picked) return;

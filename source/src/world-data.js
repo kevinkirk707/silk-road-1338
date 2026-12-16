@@ -64,6 +64,13 @@ const WORLD = {
 
   /* ---------- items ---------- */
   /* what a bolt of silk sells for in each market. The rise is real; the exact numbers are made for the game. */
+  /* the sorting game: what to ask yourself about each kind of fact when you sort it wrong */
+  sortHint: {
+    know: `Ask yourself: did this person see it, or did they only hear about it?`,
+    gain: `Ask yourself: does this person get money or help if you believe them?`,
+    when: `Ask yourself: is this news fresh, or is it old?`,
+    else: `Ask yourself: can someone else back this up, or must you take one person's word?`
+  },
   silkPrice: { s1: 1, s2: 1, kashgar: 2, n2: 3, p2: 3, n3: 4, p3: 4 },
   silkBuy: 2,
   faithText: {
@@ -194,7 +201,7 @@ const WORLD = {
             merchant: `I am Yusuf. Your mother paid me to carry your four bales of silk west. Walk beside them.`,
             envoy: `I am Yusuf. The Great Khan's letter carrier rides beside my caravan. You may ride with him.`
           },
-          claim: `Sixty of us will walk together. A small group is a meal for [[v|bandits|bandit]].`,
+          sway: { know: 1, else: 1 }, claim: `Sixty of us will walk together. A small group is a meal for [[v|bandits|bandit]].`,
           asks: {
             know: `I have walked this road nine times.`,
             else: `Ask the old traders here. Most of them walk only part of the road, and all of them walk in big groups.`
@@ -208,7 +215,7 @@ const WORLD = {
         { id: 'crates', kind: 'prop', sprite: 'crates', x: 16, y: 10, name: 'Bales of silk', card: 'silk' },
         { id: 'rider', kind: 'npc', look: 'jamal', name: 'Jamal', x: 3, y: 7, face: 'right',
           hello: `I am Jamal. My friends and I have three fast horses.`,
-          claim: `Ride with us. We will reach the desert in half the time.`,
+          sway: { know: -1, gain: -1 }, claim: `Ride with us. We will reach the desert in half the time.`,
           asks: {
             know: `This is our first trip west. A fast horse needs no experience.`,
             gain: `A fourth rider can carry our bags and take a turn on watch.`
@@ -287,7 +294,7 @@ const WORLD = {
           offers: [{ item: 'silver', drops: ['hidden'], label: `I change my paper notes into silver.`, say: `>The money changer counts your notes and slides a small pile of silver across the table.` }] },
         { id: 'stall', kind: 'bld', type: 'stall', x: 14, y: 2, w: 2, h: 2, color: 'green', goods: 'pots', name: 'A porcelain stall', card: 'porcelain' },
         { id: 'cobbler', kind: 'npc', look: 'cobbler', name: 'A cobbler', x: 14, y: 4, face: 'down',
-          claim: `Border guards love to tax paper money. I can sew your notes into your boot.`,
+          sway: { know: -1, gain: -1 }, claim: `Border guards love to tax paper money. I can sew your notes into your boot.`,
           asks: {
             know: `I have never crossed the border. Travelers tell me these things.`,
             gain: `I charge a small fee for the sewing.`
@@ -296,7 +303,7 @@ const WORLD = {
           note: `The cobbler has never crossed the border, and he earns a fee.`,
           offers: [{ item: 'hidden', lacks: ['silver'], label: `I hide my paper notes in my boot.`, say: `>The cobbler sews your notes into your boot heel and pats the leather flat.` }] },
         { id: 'yusuf', kind: 'npc', look: 'yusuf', name: 'Yusuf', x: 11, y: 8, face: 'left',
-          claim: `Change your paper into silver here. Past the border, the khan's paper buys nothing.`,
+          sway: { know: 1, when: 1 }, claim: `Change your paper into silver here. Past the border, the khan's paper buys nothing.`,
           asks: {
             know: `When I was a boy in [[l|Tabriz]], a khan of Persia copied this paper money. In three days, every shop had closed.`,
             when: `It is true now. The Great Khan rules China. He does not rule the lands west of it.`
@@ -307,7 +314,7 @@ const WORLD = {
         { id: 'camel2', kind: 'animal', sprite: 'camel', x: 8, y: 9, flip: true, name: `A camel`, see: [`>The camel kneels so that the drivers can tie on its load. It groans, but it does not move.`, `>The camel turns its head and spits. The drivers know to stand to one side.`] },
         { id: 'traveler', kind: 'npc', look: 'jamal', name: 'Jamal', x: 4, y: 8, face: 'right',
           hello: `Bandits took one of our horses on the way here. We were unlucky.`,
-          claim: `Keep your paper. The Great Khan rules the world, so his seal is good everywhere.`,
+          sway: { know: -1, when: -1 }, claim: `Keep your paper. The Great Khan rules the world, so his seal is good everywhere.`,
           asks: {
             know: `My grandfather told me so. I have never left China before.`,
             when: `My grandfather said it long ago, when one khan ruled every land.`
@@ -356,7 +363,7 @@ const WORLD = {
         { id: 'calf', kind: 'animal', sprite: 'camel', small: true, x: 6, y: 8, w: 1, h: 1, name: 'A camel calf', see: [`>A camel calf stays close to its mother. Bactrian camels, the kind with two humps, carried most loads on this road.`] },
         { id: 'inn', kind: 'bld', type: 'china', x: 2, y: 1, w: 5, h: 3, sign: true, name: `The inn`, see: [`>Roadside inns stand about a day's journey apart on the busy trade roads. Travelers and their animals rest inside the walls.`] },
         { id: 'keeper', kind: 'npc', look: 'innkeeper', name: 'The innkeeper', x: 4, y: 4, face: 'down',
-          claim: `The desert is deadly this month. Stay another month in my inn.`,
+          sway: { know: -1, gain: -1 }, claim: `The desert is deadly this month. Stay another month in my inn.`,
           asks: {
             know: `I have never left Shazhou. My guests tell me things.`,
             gain: `My rooms are cheap. You pay me every night that you stay.`
@@ -369,7 +376,7 @@ const WORLD = {
           lines: [`A month of food and water costs one piece of silver. With no silver, you can carry water to earn a share.`],
           offers: [{ item: 'supplies', drops: ['shortcut'], label: `I load supplies for thirty days.`, say: `>The seller sets aside a month of food and extra waterskins for you.` }] },
         { id: 'stranger', kind: 'npc', look: 'stranger', name: 'A smiling stranger', x: 13, y: 4, face: 'down',
-          claim: `I know a secret shortcut. I can take you across the desert in ten days.`,
+          sway: { gain: -1, else: -1 }, claim: `I know a secret shortcut. I can take you across the desert in ten days.`,
           asks: {
             gain: `Pay me one piece of silver now, before we leave.`,
             else: `Nobody else knows my road, so nobody else can tell you about it.`
@@ -378,7 +385,7 @@ const WORLD = {
           note: `The stranger wants your silver first, and nobody can check his story.`,
           offers: [{ item: 'shortcut', drops: ['supplies'], label: `I follow the stranger's shortcut.`, say: `>The stranger grins and presses a rough map into your hand. "Meet me at the desert gate," he says.` }] },
         { id: 'qutlugh', kind: 'npc', look: 'qutlugh', name: 'Qutlugh', x: 8, y: 8, face: 'right',
-          claim: `I am Qutlugh, a guide. The crossing takes thirty days. Carry food for a month.`,
+          sway: { know: 1, gain: 1 }, claim: `I am Qutlugh, a guide. The crossing takes thirty days. Carry food for a month.`,
           asks: {
             know: `I led a caravan out of that desert four days ago.`,
             gain: `I gain nothing. I go home tomorrow.`
@@ -427,7 +434,7 @@ const WORLD = {
       ],
       ents: [
         { id: 'camel', kind: 'animal', sprite: 'camel', x: 13, y: 6, name: 'Your camel', as: `Yusuf's rule`,
-          claim: `>You remember what Yusuf told everyone: "If you fall behind, follow the bells and nothing else."`,
+          sway: { know: 1, else: 1 }, claim: `>You remember what Yusuf told everyone: "If you fall behind, follow the bells and nothing else."`,
           asks: {
             know: `>Yusuf has crossed this desert nine times.`,
             else: `>Two writers from far apart describe this desert. Find the two diamonds.`
@@ -444,7 +451,7 @@ const WORLD = {
         { id: 'voice', kind: 'gate', x: 19, y: 4, w: 1, h: 4, name: 'The voice in the east', fx: 'voice',
           rules: [{ has: [], choice: 'b', ask: `The voice calls your name again, and it sounds exactly like Yusuf. Do you follow the voice?` }] },
         { id: 'echo', kind: 'prop', sprite: 'rock', x: 17, y: 5, name: 'The dark dune', as: 'The voice',
-          claim: `>A voice calls from behind the dune. "Come here! It is Yusuf! This way!"`,
+          sway: { know: -1, else: -1 }, claim: `>A voice calls from behind the dune. "Come here! It is Yusuf! This way!"`,
           asks: {
             know: `>You look behind the dune. Nobody is there.`,
             else: `>No bells ring on this side. No camel answers.`
@@ -481,7 +488,7 @@ const WORLD = {
         { id: 'camels', kind: 'animal', sprite: 'huddle', x: 4, y: 5, name: 'The old camels',
           hello: '@role',
           roleLines: { laborer: `>You grew up with camels. An old camel does not hide its face for no reason.`, clerk: '', merchant: '', envoy: '' },
-          claim: `>The three oldest camels press together. They snarl and push their mouths into the sand.`,
+          sway: { know: 1, gain: 1 }, claim: `>The three oldest camels press together. They snarl and push their mouths into the sand.`,
           asks: {
             know: `>These camels have crossed this desert many times. The young camels have not.`,
             gain: `>A camel gains nothing by fooling you.`
@@ -490,7 +497,7 @@ const WORLD = {
           note: `The old camels have crossed before, and a real history from 659 CE explains the sign.`,
           offers: [{ now: true, choice: 'a', needs: 'felt', lack: `>You have nothing to cover your face with.`, label: `I wrap my face in felt and crouch beside the old camels.` }] },
         { id: 'jamal', kind: 'npc', look: 'jamal', name: 'Jamal', x: 14, y: 4, face: 'left',
-          claim: `Those lazy camels waste our time. The sky is clear, so I am riding on.`,
+          sway: { know: -1, else: -1 }, claim: `Those lazy camels waste our time. The sky is clear, so I am riding on.`,
           asks: {
             know: `This is my first desert. A clear sky is a clear sky.`,
             else: `The old drivers are all hiding beside the camels. They are cowards.`
@@ -604,7 +611,7 @@ const WORLD = {
       ents: [
         { id: 'inn', kind: 'bld', type: 'wood', x: 1, y: 2, w: 4, h: 3, sign: true, name: `The inn`, see: [`>Warm light shines in the windows. The inn smells of smoke and fresh bread.`] },
         { id: 'keeper', kind: 'npc', look: 'keeper2', name: 'The innkeeper', x: 5, y: 4, face: 'down',
-          claim: `There is no sickness here. Stay a week. My beds are the best on the north road.`,
+          sway: { gain: -1, else: -1 }, claim: `There is no sickness here. Stay a week. My beds are the best on the north road.`,
           asks: {
             gain: `A week in my inn costs silver. That is how I eat.`,
             else: `The others tell stories. Only I tell the truth.`
@@ -621,7 +628,7 @@ const WORLD = {
         { id: 'g3', kind: 'prop', sprite: 'grave', x: 11, y: 4, name: 'A gravestone', lines: [`>The earth around this stone is still soft.`] },
         { id: 'g4', kind: 'prop', sprite: 'grave', x: 13, y: 4, name: 'A gravestone', lines: [`>The earth around this stone is still soft.`] },
         { id: 'giwargis', kind: 'npc', look: 'giwargis', name: 'Giwargis', x: 12, y: 3, face: 'down',
-          claim: `I am Giwargis, the stone carver. This is my ninth gravestone this month. In a normal year, I carve nine.`,
+          sway: { know: 1, else: 1 }, claim: `I am Giwargis, the stone carver. This is my ninth gravestone this month. In a normal year, I carve nine.`,
           asks: {
             know: `I cut every stone with my own hands.`,
             else: `Ask the family on the road. I have never spoken with them.`
@@ -630,7 +637,7 @@ const WORLD = {
           note: `Giwargis carved the stones himself, and a family he never met tells the same story.` },
         { id: 'wagon', kind: 'bld', type: 'wagon', x: 7, y: 8, w: 2, h: 2, name: `A wagon`, see: [`>Ox carts are slow. [[p|William of Rubruck]] spent two months in a cart on a road that he said riders could finish in one.`] },
         { id: 'mother', kind: 'npc', look: 'mother', name: 'A mother', x: 10, y: 8, face: 'left',
-          claim: `Our neighbors on both sides are dead. We are leaving today.`,
+          sway: { know: 1, gain: 1 }, claim: `Our neighbors on both sides are dead. We are leaving today.`,
           asks: {
             know: `I helped to bury them.`,
             gain: `I gain nothing. We will never see you again.`
@@ -689,7 +696,7 @@ const WORLD = {
         { id: 'cart', kind: 'bld', type: 'cart', x: 5, y: 1, w: 2, h: 2, name: `A tent on a cart`, see: [`>A felt tent rides on this cart. [[p|William of Rubruck]] once counted 22 oxen pulling one great tent across the grasslands.`] },
         { id: 'carthorse', kind: 'animal', sprite: 'horse', x: 5, y: 3, name: `A cart horse`, see: [`>One horse pulls a small wagon on this road. A handbook for merchants says that a camel wagon needs three camels.`] },
         { id: 'driver', kind: 'npc', look: 'driver', name: 'A wagon driver', x: 7, y: 3, face: 'down',
-          claim: `>The driver wears so many furs that he can hardly bend his arms. "Wool freezes out there," he says.`,
+          sway: { know: 1, gain: 1 }, claim: `>The driver wears so many furs that he can hardly bend his arms. "Wool freezes out there," he says.`,
           asks: {
             know: `I was born on the steppe. I drive it every winter.`,
             gain: `I gain nothing. I do not sell furs.`
@@ -708,7 +715,7 @@ const WORLD = {
           offers: [{ item: 'furs', roles: ['envoy'], label: `I show my paiza and ask for winter clothes.`, say: `>The station master sets out a fur coat, a hat, and felt boots, and he does not ask for payment.` }] },
         { id: 'cloth', kind: 'bld', type: 'stall', x: 3, y: 8, w: 2, h: 2, color: 'blue', goods: 'cloth', name: `A cloth stall`, see: [`>Cloth from many lands is folded on the counter. Merchants sell it here for silver to spend on the road east.`] },
         { id: 'baghdad', kind: 'npc', look: 'baghdad', name: 'A cloth merchant from Baghdad', x: 5, y: 8, face: 'right',
-          claim: `I am a cloth merchant from [[l|Baghdad]]. A good wool cloak is enough for winter.`,
+          sway: { know: 1, when: -1 }, claim: `I am a cloth merchant from [[l|Baghdad]]. A good wool cloak is enough for winter.`,
           asks: {
             know: `I have traveled in winter for thirty years.`,
             when: `I trade in the south. I have never been north of Urgench.`
@@ -768,7 +775,7 @@ const WORLD = {
         { id: 'houseB', kind: 'bld', type: 'stone', x: 14, y: 1, w: 5, h: 3, roof: 'blue', name: `A warehouse`, see: [`>Bales and sacks are stacked to the roof. A clerk at the door writes down every one.`] },
         { id: 'src', kind: 'source', x: 11, y: 2, idx: 0, agrees: ['partner'], hint: `Look for what the traveler did before he sailed.` },
         { id: 'partner', kind: 'npc', look: 'partner', name: `Yusuf's trading partner`, x: 6, y: 4, face: 'down',
-          claim: `Take the big ship from Venice. The price is posted, and the captain waits for good weather.`,
+          sway: { know: 1, else: 1 }, claim: `Take the big ship from Venice. The price is posted, and the captain waits for good weather.`,
           asks: {
             know: `I have sent goods with him for ten years.`,
             else: `Read the price board. Ask the [[v|interpreter]]. Anyone can check it.`
@@ -786,7 +793,7 @@ const WORLD = {
           offers: [{ now: true, choice: 'a', label: `I take the ship from Venice and have the interpreter explain the terms.` }] },
         { id: 'shipB', kind: 'bld', type: 'ship', x: 10, y: 9, w: 5, h: 3, sail: 'gold', flag: 'genoa', name: `The ship from Genoa`, see: [`>This ship flies a white flag with a red cross. That is the flag of the city of Genoa.`] },
         { id: 'smiler', kind: 'npc', look: 'smiler', name: 'A smiling captain', x: 9, y: 6, face: 'down',
-          claim: `Strong young workers sail free with me. Just put your mark on this [[v|contract]].`,
+          sway: { gain: -1, else: -1 }, claim: `Strong young workers sail free with me. Just put your mark on this [[v|contract]].`,
           asks: {
             gain: `I get a strong worker, and you get a free trip.`,
             else: `>The contract is in Latin. He folds it shut when the interpreter steps closer.`
@@ -796,7 +803,7 @@ const WORLD = {
           offers: [{ now: true, choice: 'b', label: `I put my mark on the smiling captain's contract.` }] },
         { id: 'boat', kind: 'bld', type: 'boat', x: 17, y: 8, w: 3, h: 2, name: `A small boat`, see: [`>The small boat has one mast and room for a few bales.`] },
         { id: 'boatman', kind: 'npc', look: 'boatman', name: 'A boat owner', x: 16, y: 6, face: 'down',
-          claim: `One piece of silver, and we sail tonight. Sailors who fear storms are cowards.`,
+          sway: { gain: -1, else: -1 }, claim: `One piece of silver, and we sail tonight. Sailors who fear storms are cowards.`,
           asks: {
             gain: `You pay me before we sail.`,
             else: `The other captains wait for calm skies. I do not.`
@@ -840,7 +847,7 @@ const WORLD = {
         { id: 'yakA', kind: 'animal', sprite: 'yak', x: 3, y: 3, name: 'A yak', lines: [`>The yak breathes slowly. The thin air does not seem to trouble it.`] },
         { id: 'yakB', kind: 'animal', sprite: 'yak', x: 5, y: 2, flip: true, name: `A yak`, see: [`>The yak's long hair hangs almost to the ground. Snow sits on its back and does not melt.`] },
         { id: 'pguide', kind: 'npc', look: 'pguide', name: 'A village guide', x: 6, y: 4, face: 'right',
-          claim: `The crossing takes twelve days, and nobody lives up there. Hire our yaks and climb slowly.`,
+          sway: { know: 1, gain: -1, else: 1 }, claim: `The crossing takes twelve days, and nobody lives up there. Hire our yaks and climb slowly.`,
           asks: {
             know: `I cross these mountains every summer and every fall.`,
             gain: `The yaks cost two pieces of silver. That is my living.`,
@@ -850,7 +857,7 @@ const WORLD = {
           note: `The guide does earn your silver. Her details still match a real account, so the check held.`,
           offers: [{ item: 'yaks', drops: ['light'], label: `I hire the yaks and climb slowly.`, say: `>The guide puts a yak's lead rope in your hand. "We climb a little each day," she says.` }] },
         { id: 'daoud', kind: 'npc', look: 'daoud', name: 'Daoud', x: 13, y: 4, face: 'left',
-          claim: `I am Daoud. We can cross in four hard days and buy hot food in the villages on top.`,
+          sway: { know: -1, else: -1 }, claim: `I am Daoud. We can cross in four hard days and buy hot food in the villages on top.`,
           asks: {
             know: `I have never crossed these mountains. All mountains are the same.`,
             else: `The guides disagree with me. They only want to rent their yaks.`
@@ -915,7 +922,7 @@ const WORLD = {
             envoy: `>A notice is nailed to a post. The paper is yellow and cracked with age.`
           } },
         { id: 'toll', kind: 'npc', look: 'toll', name: 'The toll keeper', x: 4, y: 4, face: 'down',
-          claim: `I keep the [[v|toll]] house. The road to [[l|Tabriz]] is safe. The khan's soldiers guard every mile.`,
+          sway: { when: -1, gain: -1 }, claim: `I keep the [[v|toll]] house. The road to [[l|Tabriz]] is safe. The khan's soldiers guard every mile.`,
           asks: {
             when: `The notice has hung here since [[d|1333 CE]].`,
             gain: `I sell travel passes with the khan's seal. They cost two pieces of silver.`
@@ -924,7 +931,7 @@ const WORLD = {
           note: `The notice is from 1333, and the khan who signed it died in 1335.`,
           offers: [{ item: 'oldpass', drops: ['place'], notRoles: ['envoy'], label: `I buy a travel pass with the old khan's seal.`, say: `>The toll keeper holds out a pass with the old khan's seal.` }] },
         { id: 'father', kind: 'npc', look: 'father', name: 'A father on the road', x: 2, y: 7, face: 'right',
-          claim: `Two generals are fighting over the next valley. Their soldiers rob everyone they meet.`,
+          sway: { know: 1, when: 1 }, claim: `Two generals are fighting over the next valley. Their soldiers rob everyone they meet.`,
           asks: {
             know: `We lived in that valley. We saw the soldiers.`,
             when: `We ran three days ago.`
@@ -1002,7 +1009,7 @@ const WORLD = {
         { rankLine: { envoy: `>The customs officer reads your tablet twice. Then he lets you go first.`, merchant: `>The customs officer counts your bales very, very slowly.`, clerk: `>The customs officer hands you his ink so you can fill out your own form.`, laborer: `>The customs officer does not look at you. He talks to your master.` }, id: 'officer', kind: 'npc', look: 'officer', name: 'The customs officer', x: 4, y: 8, face: 'down',
           lines: [`>The [[v|customs]] officer shouts at you in Greek and points at your bags. You do not understand a word.`] },
         { id: 'helper', kind: 'npc', look: 'helper', name: 'A well-dressed stranger', x: 6, y: 9, face: 'left',
-          claim: `The officer says that your goods must stay overnight with a local helper. I will be your helper, for free.`,
+          sway: { gain: -1, else: -1 }, claim: `The officer says that your goods must stay overnight with a local helper. I will be your helper, for free.`,
           asks: {
             gain: `I ask no fee. I only keep your bags in my house tonight.`,
             else: `The officer speaks only Greek. You must take my word for it.`
@@ -1024,7 +1031,7 @@ const WORLD = {
           offers: [{ now: true, choice: 'c', label: `I go with the man in the doorway.` }] },
         { id: 'src', kind: 'source', x: 12, y: 10, idx: 0, agrees: ['persian', 'genoese'], hint: `Look for the kind of helper that the handbook tells merchants to hire.` },
         { id: 'persian', kind: 'npc', look: 'persian', name: 'A merchant from Persia', x: 8, y: 5, face: 'down',
-          claim: `Hire the [[v|interpreter]] Kosmas. He is honest.`,
+          sway: { know: 1, else: 1 }, claim: `Hire the [[v|interpreter]] Kosmas. He is honest.`,
           asks: {
             know: `He has worked for me on three trips.`,
             else: `I do not know the captain from Genoa. Ask him yourself.`
@@ -1032,7 +1039,7 @@ const WORLD = {
           trust: true, best: ['know', 'else'],
           note: `The merchant has used Kosmas himself, and a captain he never met says the same.` },
         { id: 'genoese', kind: 'npc', look: 'genoese', name: 'A captain from Genoa', x: 11, y: 5, face: 'down',
-          claim: `You need Kosmas. He knows the officers of this port.`,
+          sway: { know: 1, else: 1 }, claim: `You need Kosmas. He knows the officers of this port.`,
           asks: {
             know: `I have hired him for years.`,
             else: `I have never met that merchant from Persia.`

@@ -161,6 +161,7 @@ const World = (function () {
   function* texts(world) {
     for (const [k, v] of Object.entries(world.help)) yield ['help.' + k, v, 'prose'];
     for (const k of ['locked', 'talkFirst', 'readyLine', 'askFirst', 'pre', 'wrongMatch']) yield [k, world[k], 'prose'];
+    for (const [k, t] of Object.entries(world.sortHint || {})) yield ['sortHint.' + k, t, 'prose'];
     for (const [k, t] of Object.entries(world.faithText || {})) yield ['faithText.' + k, t, 'prose'];
     for (const k of Object.keys(world.judge.q)) { yield ['judge.q.' + k, world.judge.q[k], 'ask']; yield ['judge.yes.' + k, world.judge.yes[k], 'prose']; yield ['judge.no.' + k, world.judge.no[k], 'prose']; }
     for (const [id, c] of Object.entries(world.cards)) { yield [`cards.${id}.name`, c.name, 'name']; yield [`cards.${id}.text`, c.text, 'prose']; }
@@ -217,6 +218,7 @@ const World = (function () {
   function validate(world, story, engine, art) {
     const errs = [], info = { maps: 0, people: 0, things: 0, gates: 0, lines: 0, advisers: 0, sources: 0 }, usedCards = new Set();
     const known = '.,~#^TDdf*=+g';
+    for (const [mid, m] of Object.entries(world.maps)) for (const e of m.ents.filter(e => e.claim)) for (const q of Object.keys(e.asks)) if (!e.sway || ![1, -1].includes(e.sway[q])) errs.push(`${mid}.${e.id}: the answer to ${q} has no sorting direction`);
     const decisions = Object.keys(story.scenes).filter(id => story.scenes[id].type === 'decision');
     for (const id of decisions) if (!world.maps[id]) errs.push(`decision ${id} has no place to walk`);
     for (const r of Object.keys(world.roleItem)) if (!world.items[world.roleItem[r]]) errs.push(`role item for ${r} is not defined`);

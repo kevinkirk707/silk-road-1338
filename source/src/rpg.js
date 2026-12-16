@@ -583,13 +583,47 @@ const RPG = (function () {
     const S = H.state(), a = World.asked(S, W.mapId, e.id), st = World.stamps(S, W.mapId)[e.id], J = WORLD.judge;
     const qs = Object.keys(e.asks), n = qs.filter(q => a[q]).length;
     const opts = qs.map(q => ({ label: J.q[q], done: !!a[q], run: () => { a[q] = 1; H.changed(); Sfx.play('ask'); say([e.asks[q]], e, () => menu(e)); } }));
-    opts.push({ label: st ? 'Change my stamp.' : 'Stamp this source.', done: !!st, run: () => (n ? verdict(e) : say(['#' + WORLD.askFirst], null, () => menu(e))) });
+    opts.push({ label: st ? 'Change my stamp.' : 'Stamp this source.', done: !!st, run: () => (n ? sortThen(e, () => verdict(e)) : say(['#' + WORLD.askFirst], null, () => menu(e))) });
     if (World.ready(WORLD, S, W.mapId)) for (const o of World.offers(WORLD, S, e)) opts.push({ label: o.label, run: () => take(e, o) });
     opts.push({ label: 'Leave', quiet: true, run: endDlg });
     ask('Pick a question to ask.', opts, { head: World.advName(e), focus: true, foot: st ? 'Your stamp: ' + stampText(e, st) : '' });
     const bq = (e.best || []).find(q => !a[q]);
     if (bq) { const shown = W.dlg; clearTimeout(W.hintT); W.hintT = setTimeout(() => { if (W && W.dlg === shown) { const b = el.dlg.querySelector(`[data-rpg="opt"][data-i="${qs.indexOf(bq)}"]`); if (b) { b.classList.add('hint'); b.setAttribute('title', 'Try this question first.'); } } }, 9000); }
   }
+  /* ---------- the sorting game: before you stamp, sort what you learned ---------- */
+  const sortKey = (e, q) => W.mapId + '.' + e.id + '.' + q;
+  function sortThen(e, cb) {
+    const S = H.state(), a = World.asked(S, W.mapId, e.id), rec = S.sortRec = S.sortRec || {};
+    const list = Object.keys(e.asks).filter(q => a[q] && e.sway && e.sway[q] && !(sortKey(e, q) in rec));
+    if (!list.length) return cb();
+    W.dlg = null; el.dlg.hidden = true;
+    openOver('sort', '', () => {}, { bare: true, sort: { e, list, i: 0, miss: false, cb } });
+    drawSort();
+  }
+  function drawSort() {
+    const S = H.state(), o = W.over.sort, e = o.e, rec = S.sortRec, J = WORLD.judge;
+    const placed = Object.keys(e.asks).filter(q => e.sway && sortKey(e, q) in rec && !o.list.slice(o.i).includes(q));
+    const bin = d => placed.filter(q => e.sway[q] === d).map(q => `<li data-say>${H.fmt(e.asks[q])}</li>`).join('') || '<li class="empty">Nothing yet</li>';
+    const q = o.list[o.i], done = o.i >= o.list.length;
+    setOver(`<p class="label">Sort the evidence</p><h2>${esc(World.advName(e))}</h2><p class="sort-claim" data-say>Claim: ${H.fmt(e.claim)}</p>
+      ${done ? `<p class="prompt" data-say>You sorted everything you learned. Look at both piles, then decide: trust or doubt?</p>`
+        : `<div class="sort-card" tabindex="-1"><p class="fine">${esc(J.q[q])}</p><p class="sort-fact" data-say>${H.fmt(e.asks[q])}</p></div>
+           <p class="prompt" data-say>Does this make the claim more believable or less believable?</p>
+           <div class="sort-btns"><button type="button" class="btn sort-down" data-rpg="sort" data-d="-1"><span aria-hidden="true">◀ </span>Less believable</button><button type="button" class="btn sort-up" data-rpg="sort" data-d="1">More believable<span aria-hidden="true"> ▶</span></button></div>
+           ${o.miss ? `<p class="match no" role="alert" data-say>Not quite. ${esc(WORLD.sortHint[q])}</p>` : ''}`}
+      <div class="sort-bins"><div class="bin bin-down"><p class="label">Less believable</p><ul>${bin(-1)}</ul></div><div class="bin bin-up"><p class="label">More believable</p><ul>${bin(1)}</ul></div></div>
+      <div class="row">${done ? `<button type="button" class="btn" data-rpg="sortdone">Stamp this source</button>` : `<span class="fine">Keys: left arrow for less, right arrow for more.</span>`}</div>`);
+    const b = el.over.querySelector(done ? '[data-rpg="sortdone"]' : '.sort-card'); if (b) try { b.focus({ preventScroll: true }); } catch (x) { /* fine */ }   // focus the fact, never one answer
+  }
+  function sortPick(d) {
+    const S = H.state(), o = W.over && W.over.sort; if (!o || o.i >= o.list.length) return;
+    const q = o.list[o.i], ok = o.e.sway[q] === d, k = sortKey(o.e, q);
+    if (!(k in S.sortRec)) S.sortRec[k] = ok ? 1 : 0;
+    H.changed();
+    if (ok) { Sfx.play('right'); o.i++; o.miss = false; } else { Sfx.play('wrong'); o.miss = true; }
+    drawSort();
+  }
+  function sortDone() { const o = W.over && W.over.sort; if (!o) return; W.over.since = 0; closeOver(); o.cb(); }
   function verdict(e) {
     ask('Do you trust this source?', [
       { label: 'I trust this source.', run: () => evidence(e, 1) },
@@ -719,7 +753,7 @@ const RPG = (function () {
       <p class="label">Ledger</p>${ledgerHtml()}
       <p class="label">Curiosities</p><p data-say>${curioText()}</p>
       <p class="label">Passport stamps</p>${stampsHtml(S)}
-      <p class="label">How to earn points</p><ul class="ptsrules"><li><b>+10</b> a strong decision on your first try. <b>−5</b> a weak one.</li><li><b>+5</b> a source judged right. <b>−2</b> one judged wrong.</li><li><b>+5</b> a real source matched. <b>−2</b> a wrong match.</li><li><b>+5</b> new goods. <b>+15</b> a curiosity. <b>+3</b> a new sight card.</li><li><b>+10</b> Bori joins you. <b>+5</b> someone only your rank meets. <b>+25</b> some achievements.</li><li><b>−15</b> each life you lose.</li></ul><p class="fine">Your stamps are scored when you choose your way out of a place.</p>`;
+      <p class="label">How to earn points</p><ul class="ptsrules"><li><b>+10</b> a strong decision on your first try. <b>−5</b> a weak one.</li><li><b>+5</b> a source judged right. <b>−2</b> one judged wrong.</li><li><b>+5</b> a real source matched. <b>−2</b> a wrong match.</li><li><b>+2</b> a fact sorted right. <b>−1</b> a fact sorted wrong.</li><li><b>+5</b> new goods. <b>+15</b> a curiosity. <b>+3</b> a new sight card.</li><li><b>+10</b> Bori joins you. <b>+5</b> someone only your rank meets. <b>+25</b> some achievements.</li><li><b>−15</b> each life you lose.</li></ul><p class="fine">Your stamps are scored when you choose your way out of a place.</p>`;
   }
   /* ---------- silk trade ---------- */
   function silkBoard(e) {
@@ -830,6 +864,14 @@ const RPG = (function () {
     if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
     const onButton = tag === 'BUTTON' || tag === 'A' || tag === 'SUMMARY';
     if (W.over) {
+      if (W.over.kind === 'sort') {
+        const o = W.over.sort, done = o.i >= o.list.length;
+        if (!done && (k === 'ArrowLeft' || k === '1')) { ev.preventDefault(); sortPick(-1); }
+        else if (!done && (k === 'ArrowRight' || k === '2')) { ev.preventDefault(); sortPick(1); }
+        else if (done && (k === 'Enter' || k === ' ') && !onButton) { ev.preventDefault(); sortDone(); }
+        else if (k === 'Escape') { ev.preventDefault(); W.over.since = 0; closeOver(); }
+        return;
+      }
       if (k === 'Escape' && !W.over.bare) { ev.preventDefault(); W.over.since = 0; closeOver(); }
       else if (/^[1-9]$/.test(k)) { const b = el.over.querySelectorAll('[data-rpg="match"]')[+k - 1]; if (b) { ev.preventDefault(); tryMatch(b.dataset.a); } }
       return;
@@ -866,6 +908,8 @@ const RPG = (function () {
     else if (a === 'act') act();
     else if (a === 'close') closeOver();
     else if (a === 'match') tryMatch(b.dataset.a);
+    else if (a === 'sort') sortPick(+b.dataset.d);
+    else if (a === 'sortdone') sortDone();
     else if (!W.dlg && !W.over && a === 'journal') openOver('journal', journal());
     else if (!W.dlg && !W.over && a === 'bag') openOver('bag', bag());
   }
@@ -919,6 +963,7 @@ const RPG = (function () {
   const test = {
     state: () => H && H.state(),
     faith() { W.faithAt = 0; },
+    sorting: () => W && W.over && W.over.sort ? { left: W.over.sort.list.length - W.over.sort.i, miss: W.over.sort.miss } : null,
     animals(on) { W.forceAnimals = !!on; W.annoy = 0; },
     fx: () => W && { fxs: W.fxs.map(f => f.k), dog: !!W.dog, dogFx: W.dogFx ? W.dogFx.k : null, month: W.month },
     info() { if (!W) return null; const S = H.state(); return { pet: W.pet ? W.pet.sprite : null, map: W.mapId, x: W.p.x, y: W.p.y, dir: W.p.dir, moving: W.p.moving || W.path.length > 0 || !!W.goal, dlg: W.dlg ? W.dlg.mode : null, over: W.over ? W.over.kind : null, view: W.view, touch: W.touch, ready: World.ready(WORLD, S, W.mapId), held: World.held(S), heard: Object.keys(World.heard(S, W.mapId)), pre: !!S.pre, progress: World.progress(WORLD, S, W.mapId), cards: (S.cards || []).length }; },

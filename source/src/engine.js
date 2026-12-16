@@ -191,14 +191,15 @@ const Engine = (function () {
     return COMMON.concat(BRANCH[route]);
   }
   /* ---------- points ----------
+     Sorting: 2 for each fact sorted right on the first try, 1 lost for each first try that is wrong.
      Earned: 10 a decision right on the first try, 5 a source judged fully right (2 if you trusted or doubted right but for a weaker reason),
      5 a real source matched right, 5 a kind of goods found, 15 a curiosity, and one-time bonuses (sights, Bori, rank-only people, achievements).
      Lost: 5 a weak first decision, 2 a source judged wrong, 2 a wrong match, 15 more for each life lost. */
-  const PTS = { dec: 10, decW: -5, st: 5, stP: 2, stW: -2, ln: 5, lnW: -2, goods: 5, eggs: 15, deaths: -15 };
+  const PTS = { dec: 10, decW: -5, st: 5, stP: 2, stW: -2, ln: 5, lnW: -2, sort: 2, sortW: -1, goods: 5, eggs: 15, deaths: -15 };
   function pointParts(s) {
-    const r = s.rec || { st: {}, ln: {} }, st = Object.values(r.st), ln = Object.values(r.ln), f = Object.values(s.first || {});
+    const r = s.rec || { st: {}, ln: {} }, st = Object.values(r.st), ln = Object.values(r.ln), f = Object.values(s.first || {}), so = Object.values(s.sortRec || {});
     return { dec: f.filter(Boolean).length, decW: f.filter(x => !x).length, st: st.filter(v => v === 2).length, stP: st.filter(v => v === 1).length, stW: st.filter(v => v === 0).length,
-      ln: ln.filter(v => v === 1).length, lnW: ln.filter(v => v === 0).length, goods: (s.cards || []).length + (s.cards0 || 0), eggs: (s.eggs || []).length, deaths: s.deaths || 0, bonus: s.bonus || 0 };
+      ln: ln.filter(v => v === 1).length, lnW: ln.filter(v => v === 0).length, sort: so.filter(v => v === 1).length, sortW: so.filter(v => v === 0).length, goods: (s.cards || []).length + (s.cards0 || 0), eggs: (s.eggs || []).length, deaths: s.deaths || 0, bonus: s.bonus || 0 };
   }
   function points(s) { const p = pointParts(s); let n = p.bonus; for (const k in PTS) n += PTS[k] * p[k]; return Math.max(0, n); }
   /* a one-time bonus: returns false if already given */

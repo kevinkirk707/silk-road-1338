@@ -528,6 +528,24 @@ body.stopview .mapwrap { display: none; }
 @keyframes ptsfloat { 0% { opacity: 0; transform: translateY(-6px); } 10% { opacity: 1; transform: none; } 80% { opacity: 1; } 100% { opacity: 0; transform: translateY(8px); } }
 @media (prefers-reduced-motion: reduce) { .pts-pop, .hud-pts .num { animation: none !important; } }
 .ptsrules { margin: .2rem 0 .6rem; padding-left: 1.1rem; } .ptsrules li { margin: .15rem 0; } .ptsrules b { color: var(--date); }
+
+/* Revision 10: sort the evidence */
+.sort-claim { font-style: italic; opacity: .9; }
+.sort-card { border: 2px solid var(--people); border-radius: 8px; padding: .5rem .8rem; margin: .6rem 0; background: rgba(0,229,255,.06); }
+.sort-fact { font-size: 1.15rem; margin: .2rem 0 0; }
+.sort-btns { display: flex; gap: .6rem; justify-content: space-between; margin: .5rem 0; }
+.sort-btns .btn { flex: 1; font-weight: 700; }
+.sort-btns .sort-down { border-color: #ff6a6a; color: #ff8a8a; }
+.sort-btns .sort-up { border-color: var(--vocab); color: var(--vocab); }
+.sort-bins { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; margin-top: .6rem; }
+.bin { border: 1px dashed rgba(255,255,255,.3); border-radius: 8px; padding: .4rem .6rem; min-height: 4rem; }
+.bin-down { border-color: #ff6a6a; } .bin-up { border-color: var(--vocab); }
+.bin ul { margin: .2rem 0 0; padding-left: 1rem; font-size: .88rem; } .bin li.empty { list-style: none; margin-left: -1rem; opacity: .5; }
+.readsort { margin: .4rem 0 .8rem; } .readsort ul { padding-left: 1rem; margin: .3rem 0; } .readsort li { margin: .3rem 0; }
+.readsort li.sorted.up b { color: var(--vocab); } .readsort li.sorted.down b { color: #ff8a8a; }
+.btn.small { padding: .15rem .5rem; font-size: .8rem; }
+@media (max-width: 560px) { .sort-bins { grid-template-columns: 1fr; } }
+.sort-card:focus { outline: none; }
 </style>
 </head>
 <body>
@@ -1611,14 +1629,15 @@ const Engine = (function () {
     return COMMON.concat(BRANCH[route]);
   }
   /* ---------- points ----------
+     Sorting: 2 for each fact sorted right on the first try, 1 lost for each first try that is wrong.
      Earned: 10 a decision right on the first try, 5 a source judged fully right (2 if you trusted or doubted right but for a weaker reason),
      5 a real source matched right, 5 a kind of goods found, 15 a curiosity, and one-time bonuses (sights, Bori, rank-only people, achievements).
      Lost: 5 a weak first decision, 2 a source judged wrong, 2 a wrong match, 15 more for each life lost. */
-  const PTS = { dec: 10, decW: -5, st: 5, stP: 2, stW: -2, ln: 5, lnW: -2, goods: 5, eggs: 15, deaths: -15 };
+  const PTS = { dec: 10, decW: -5, st: 5, stP: 2, stW: -2, ln: 5, lnW: -2, sort: 2, sortW: -1, goods: 5, eggs: 15, deaths: -15 };
   function pointParts(s) {
-    const r = s.rec || { st: {}, ln: {} }, st = Object.values(r.st), ln = Object.values(r.ln), f = Object.values(s.first || {});
+    const r = s.rec || { st: {}, ln: {} }, st = Object.values(r.st), ln = Object.values(r.ln), f = Object.values(s.first || {}), so = Object.values(s.sortRec || {});
     return { dec: f.filter(Boolean).length, decW: f.filter(x => !x).length, st: st.filter(v => v === 2).length, stP: st.filter(v => v === 1).length, stW: st.filter(v => v === 0).length,
-      ln: ln.filter(v => v === 1).length, lnW: ln.filter(v => v === 0).length, goods: (s.cards || []).length + (s.cards0 || 0), eggs: (s.eggs || []).length, deaths: s.deaths || 0, bonus: s.bonus || 0 };
+      ln: ln.filter(v => v === 1).length, lnW: ln.filter(v => v === 0).length, sort: so.filter(v => v === 1).length, sortW: so.filter(v => v === 0).length, goods: (s.cards || []).length + (s.cards0 || 0), eggs: (s.eggs || []).length, deaths: s.deaths || 0, bonus: s.bonus || 0 };
   }
   function points(s) { const p = pointParts(s); let n = p.bonus; for (const k in PTS) n += PTS[k] * p[k]; return Math.max(0, n); }
   /* a one-time bonus: returns false if already given */
@@ -1777,6 +1796,13 @@ const WORLD = {
 
   /* ---------- items ---------- */
   /* what a bolt of silk sells for in each market. The rise is real; the exact numbers are made for the game. */
+  /* the sorting game: what to ask yourself about each kind of fact when you sort it wrong */
+  sortHint: {
+    know: `Ask yourself: did this person see it, or did they only hear about it?`,
+    gain: `Ask yourself: does this person get money or help if you believe them?`,
+    when: `Ask yourself: is this news fresh, or is it old?`,
+    else: `Ask yourself: can someone else back this up, or must you take one person's word?`
+  },
   silkPrice: { s1: 1, s2: 1, kashgar: 2, n2: 3, p2: 3, n3: 4, p3: 4 },
   silkBuy: 2,
   faithText: {
@@ -1907,7 +1933,7 @@ const WORLD = {
             merchant: `I am Yusuf. Your mother paid me to carry your four bales of silk west. Walk beside them.`,
             envoy: `I am Yusuf. The Great Khan's letter carrier rides beside my caravan. You may ride with him.`
           },
-          claim: `Sixty of us will walk together. A small group is a meal for [[v|bandits|bandit]].`,
+          sway: { know: 1, else: 1 }, claim: `Sixty of us will walk together. A small group is a meal for [[v|bandits|bandit]].`,
           asks: {
             know: `I have walked this road nine times.`,
             else: `Ask the old traders here. Most of them walk only part of the road, and all of them walk in big groups.`
@@ -1921,7 +1947,7 @@ const WORLD = {
         { id: 'crates', kind: 'prop', sprite: 'crates', x: 16, y: 10, name: 'Bales of silk', card: 'silk' },
         { id: 'rider', kind: 'npc', look: 'jamal', name: 'Jamal', x: 3, y: 7, face: 'right',
           hello: `I am Jamal. My friends and I have three fast horses.`,
-          claim: `Ride with us. We will reach the desert in half the time.`,
+          sway: { know: -1, gain: -1 }, claim: `Ride with us. We will reach the desert in half the time.`,
           asks: {
             know: `This is our first trip west. A fast horse needs no experience.`,
             gain: `A fourth rider can carry our bags and take a turn on watch.`
@@ -2000,7 +2026,7 @@ const WORLD = {
           offers: [{ item: 'silver', drops: ['hidden'], label: `I change my paper notes into silver.`, say: `>The money changer counts your notes and slides a small pile of silver across the table.` }] },
         { id: 'stall', kind: 'bld', type: 'stall', x: 14, y: 2, w: 2, h: 2, color: 'green', goods: 'pots', name: 'A porcelain stall', card: 'porcelain' },
         { id: 'cobbler', kind: 'npc', look: 'cobbler', name: 'A cobbler', x: 14, y: 4, face: 'down',
-          claim: `Border guards love to tax paper money. I can sew your notes into your boot.`,
+          sway: { know: -1, gain: -1 }, claim: `Border guards love to tax paper money. I can sew your notes into your boot.`,
           asks: {
             know: `I have never crossed the border. Travelers tell me these things.`,
             gain: `I charge a small fee for the sewing.`
@@ -2009,7 +2035,7 @@ const WORLD = {
           note: `The cobbler has never crossed the border, and he earns a fee.`,
           offers: [{ item: 'hidden', lacks: ['silver'], label: `I hide my paper notes in my boot.`, say: `>The cobbler sews your notes into your boot heel and pats the leather flat.` }] },
         { id: 'yusuf', kind: 'npc', look: 'yusuf', name: 'Yusuf', x: 11, y: 8, face: 'left',
-          claim: `Change your paper into silver here. Past the border, the khan's paper buys nothing.`,
+          sway: { know: 1, when: 1 }, claim: `Change your paper into silver here. Past the border, the khan's paper buys nothing.`,
           asks: {
             know: `When I was a boy in [[l|Tabriz]], a khan of Persia copied this paper money. In three days, every shop had closed.`,
             when: `It is true now. The Great Khan rules China. He does not rule the lands west of it.`
@@ -2020,7 +2046,7 @@ const WORLD = {
         { id: 'camel2', kind: 'animal', sprite: 'camel', x: 8, y: 9, flip: true, name: `A camel`, see: [`>The camel kneels so that the drivers can tie on its load. It groans, but it does not move.`, `>The camel turns its head and spits. The drivers know to stand to one side.`] },
         { id: 'traveler', kind: 'npc', look: 'jamal', name: 'Jamal', x: 4, y: 8, face: 'right',
           hello: `Bandits took one of our horses on the way here. We were unlucky.`,
-          claim: `Keep your paper. The Great Khan rules the world, so his seal is good everywhere.`,
+          sway: { know: -1, when: -1 }, claim: `Keep your paper. The Great Khan rules the world, so his seal is good everywhere.`,
           asks: {
             know: `My grandfather told me so. I have never left China before.`,
             when: `My grandfather said it long ago, when one khan ruled every land.`
@@ -2069,7 +2095,7 @@ const WORLD = {
         { id: 'calf', kind: 'animal', sprite: 'camel', small: true, x: 6, y: 8, w: 1, h: 1, name: 'A camel calf', see: [`>A camel calf stays close to its mother. Bactrian camels, the kind with two humps, carried most loads on this road.`] },
         { id: 'inn', kind: 'bld', type: 'china', x: 2, y: 1, w: 5, h: 3, sign: true, name: `The inn`, see: [`>Roadside inns stand about a day's journey apart on the busy trade roads. Travelers and their animals rest inside the walls.`] },
         { id: 'keeper', kind: 'npc', look: 'innkeeper', name: 'The innkeeper', x: 4, y: 4, face: 'down',
-          claim: `The desert is deadly this month. Stay another month in my inn.`,
+          sway: { know: -1, gain: -1 }, claim: `The desert is deadly this month. Stay another month in my inn.`,
           asks: {
             know: `I have never left Shazhou. My guests tell me things.`,
             gain: `My rooms are cheap. You pay me every night that you stay.`
@@ -2082,7 +2108,7 @@ const WORLD = {
           lines: [`A month of food and water costs one piece of silver. With no silver, you can carry water to earn a share.`],
           offers: [{ item: 'supplies', drops: ['shortcut'], label: `I load supplies for thirty days.`, say: `>The seller sets aside a month of food and extra waterskins for you.` }] },
         { id: 'stranger', kind: 'npc', look: 'stranger', name: 'A smiling stranger', x: 13, y: 4, face: 'down',
-          claim: `I know a secret shortcut. I can take you across the desert in ten days.`,
+          sway: { gain: -1, else: -1 }, claim: `I know a secret shortcut. I can take you across the desert in ten days.`,
           asks: {
             gain: `Pay me one piece of silver now, before we leave.`,
             else: `Nobody else knows my road, so nobody else can tell you about it.`
@@ -2091,7 +2117,7 @@ const WORLD = {
           note: `The stranger wants your silver first, and nobody can check his story.`,
           offers: [{ item: 'shortcut', drops: ['supplies'], label: `I follow the stranger's shortcut.`, say: `>The stranger grins and presses a rough map into your hand. "Meet me at the desert gate," he says.` }] },
         { id: 'qutlugh', kind: 'npc', look: 'qutlugh', name: 'Qutlugh', x: 8, y: 8, face: 'right',
-          claim: `I am Qutlugh, a guide. The crossing takes thirty days. Carry food for a month.`,
+          sway: { know: 1, gain: 1 }, claim: `I am Qutlugh, a guide. The crossing takes thirty days. Carry food for a month.`,
           asks: {
             know: `I led a caravan out of that desert four days ago.`,
             gain: `I gain nothing. I go home tomorrow.`
@@ -2140,7 +2166,7 @@ const WORLD = {
       ],
       ents: [
         { id: 'camel', kind: 'animal', sprite: 'camel', x: 13, y: 6, name: 'Your camel', as: `Yusuf's rule`,
-          claim: `>You remember what Yusuf told everyone: "If you fall behind, follow the bells and nothing else."`,
+          sway: { know: 1, else: 1 }, claim: `>You remember what Yusuf told everyone: "If you fall behind, follow the bells and nothing else."`,
           asks: {
             know: `>Yusuf has crossed this desert nine times.`,
             else: `>Two writers from far apart describe this desert. Find the two diamonds.`
@@ -2157,7 +2183,7 @@ const WORLD = {
         { id: 'voice', kind: 'gate', x: 19, y: 4, w: 1, h: 4, name: 'The voice in the east', fx: 'voice',
           rules: [{ has: [], choice: 'b', ask: `The voice calls your name again, and it sounds exactly like Yusuf. Do you follow the voice?` }] },
         { id: 'echo', kind: 'prop', sprite: 'rock', x: 17, y: 5, name: 'The dark dune', as: 'The voice',
-          claim: `>A voice calls from behind the dune. "Come here! It is Yusuf! This way!"`,
+          sway: { know: -1, else: -1 }, claim: `>A voice calls from behind the dune. "Come here! It is Yusuf! This way!"`,
           asks: {
             know: `>You look behind the dune. Nobody is there.`,
             else: `>No bells ring on this side. No camel answers.`
@@ -2194,7 +2220,7 @@ const WORLD = {
         { id: 'camels', kind: 'animal', sprite: 'huddle', x: 4, y: 5, name: 'The old camels',
           hello: '@role',
           roleLines: { laborer: `>You grew up with camels. An old camel does not hide its face for no reason.`, clerk: '', merchant: '', envoy: '' },
-          claim: `>The three oldest camels press together. They snarl and push their mouths into the sand.`,
+          sway: { know: 1, gain: 1 }, claim: `>The three oldest camels press together. They snarl and push their mouths into the sand.`,
           asks: {
             know: `>These camels have crossed this desert many times. The young camels have not.`,
             gain: `>A camel gains nothing by fooling you.`
@@ -2203,7 +2229,7 @@ const WORLD = {
           note: `The old camels have crossed before, and a real history from 659 CE explains the sign.`,
           offers: [{ now: true, choice: 'a', needs: 'felt', lack: `>You have nothing to cover your face with.`, label: `I wrap my face in felt and crouch beside the old camels.` }] },
         { id: 'jamal', kind: 'npc', look: 'jamal', name: 'Jamal', x: 14, y: 4, face: 'left',
-          claim: `Those lazy camels waste our time. The sky is clear, so I am riding on.`,
+          sway: { know: -1, else: -1 }, claim: `Those lazy camels waste our time. The sky is clear, so I am riding on.`,
           asks: {
             know: `This is my first desert. A clear sky is a clear sky.`,
             else: `The old drivers are all hiding beside the camels. They are cowards.`
@@ -2317,7 +2343,7 @@ const WORLD = {
       ents: [
         { id: 'inn', kind: 'bld', type: 'wood', x: 1, y: 2, w: 4, h: 3, sign: true, name: `The inn`, see: [`>Warm light shines in the windows. The inn smells of smoke and fresh bread.`] },
         { id: 'keeper', kind: 'npc', look: 'keeper2', name: 'The innkeeper', x: 5, y: 4, face: 'down',
-          claim: `There is no sickness here. Stay a week. My beds are the best on the north road.`,
+          sway: { gain: -1, else: -1 }, claim: `There is no sickness here. Stay a week. My beds are the best on the north road.`,
           asks: {
             gain: `A week in my inn costs silver. That is how I eat.`,
             else: `The others tell stories. Only I tell the truth.`
@@ -2334,7 +2360,7 @@ const WORLD = {
         { id: 'g3', kind: 'prop', sprite: 'grave', x: 11, y: 4, name: 'A gravestone', lines: [`>The earth around this stone is still soft.`] },
         { id: 'g4', kind: 'prop', sprite: 'grave', x: 13, y: 4, name: 'A gravestone', lines: [`>The earth around this stone is still soft.`] },
         { id: 'giwargis', kind: 'npc', look: 'giwargis', name: 'Giwargis', x: 12, y: 3, face: 'down',
-          claim: `I am Giwargis, the stone carver. This is my ninth gravestone this month. In a normal year, I carve nine.`,
+          sway: { know: 1, else: 1 }, claim: `I am Giwargis, the stone carver. This is my ninth gravestone this month. In a normal year, I carve nine.`,
           asks: {
             know: `I cut every stone with my own hands.`,
             else: `Ask the family on the road. I have never spoken with them.`
@@ -2343,7 +2369,7 @@ const WORLD = {
           note: `Giwargis carved the stones himself, and a family he never met tells the same story.` },
         { id: 'wagon', kind: 'bld', type: 'wagon', x: 7, y: 8, w: 2, h: 2, name: `A wagon`, see: [`>Ox carts are slow. [[p|William of Rubruck]] spent two months in a cart on a road that he said riders could finish in one.`] },
         { id: 'mother', kind: 'npc', look: 'mother', name: 'A mother', x: 10, y: 8, face: 'left',
-          claim: `Our neighbors on both sides are dead. We are leaving today.`,
+          sway: { know: 1, gain: 1 }, claim: `Our neighbors on both sides are dead. We are leaving today.`,
           asks: {
             know: `I helped to bury them.`,
             gain: `I gain nothing. We will never see you again.`
@@ -2402,7 +2428,7 @@ const WORLD = {
         { id: 'cart', kind: 'bld', type: 'cart', x: 5, y: 1, w: 2, h: 2, name: `A tent on a cart`, see: [`>A felt tent rides on this cart. [[p|William of Rubruck]] once counted 22 oxen pulling one great tent across the grasslands.`] },
         { id: 'carthorse', kind: 'animal', sprite: 'horse', x: 5, y: 3, name: `A cart horse`, see: [`>One horse pulls a small wagon on this road. A handbook for merchants says that a camel wagon needs three camels.`] },
         { id: 'driver', kind: 'npc', look: 'driver', name: 'A wagon driver', x: 7, y: 3, face: 'down',
-          claim: `>The driver wears so many furs that he can hardly bend his arms. "Wool freezes out there," he says.`,
+          sway: { know: 1, gain: 1 }, claim: `>The driver wears so many furs that he can hardly bend his arms. "Wool freezes out there," he says.`,
           asks: {
             know: `I was born on the steppe. I drive it every winter.`,
             gain: `I gain nothing. I do not sell furs.`
@@ -2421,7 +2447,7 @@ const WORLD = {
           offers: [{ item: 'furs', roles: ['envoy'], label: `I show my paiza and ask for winter clothes.`, say: `>The station master sets out a fur coat, a hat, and felt boots, and he does not ask for payment.` }] },
         { id: 'cloth', kind: 'bld', type: 'stall', x: 3, y: 8, w: 2, h: 2, color: 'blue', goods: 'cloth', name: `A cloth stall`, see: [`>Cloth from many lands is folded on the counter. Merchants sell it here for silver to spend on the road east.`] },
         { id: 'baghdad', kind: 'npc', look: 'baghdad', name: 'A cloth merchant from Baghdad', x: 5, y: 8, face: 'right',
-          claim: `I am a cloth merchant from [[l|Baghdad]]. A good wool cloak is enough for winter.`,
+          sway: { know: 1, when: -1 }, claim: `I am a cloth merchant from [[l|Baghdad]]. A good wool cloak is enough for winter.`,
           asks: {
             know: `I have traveled in winter for thirty years.`,
             when: `I trade in the south. I have never been north of Urgench.`
@@ -2481,7 +2507,7 @@ const WORLD = {
         { id: 'houseB', kind: 'bld', type: 'stone', x: 14, y: 1, w: 5, h: 3, roof: 'blue', name: `A warehouse`, see: [`>Bales and sacks are stacked to the roof. A clerk at the door writes down every one.`] },
         { id: 'src', kind: 'source', x: 11, y: 2, idx: 0, agrees: ['partner'], hint: `Look for what the traveler did before he sailed.` },
         { id: 'partner', kind: 'npc', look: 'partner', name: `Yusuf's trading partner`, x: 6, y: 4, face: 'down',
-          claim: `Take the big ship from Venice. The price is posted, and the captain waits for good weather.`,
+          sway: { know: 1, else: 1 }, claim: `Take the big ship from Venice. The price is posted, and the captain waits for good weather.`,
           asks: {
             know: `I have sent goods with him for ten years.`,
             else: `Read the price board. Ask the [[v|interpreter]]. Anyone can check it.`
@@ -2499,7 +2525,7 @@ const WORLD = {
           offers: [{ now: true, choice: 'a', label: `I take the ship from Venice and have the interpreter explain the terms.` }] },
         { id: 'shipB', kind: 'bld', type: 'ship', x: 10, y: 9, w: 5, h: 3, sail: 'gold', flag: 'genoa', name: `The ship from Genoa`, see: [`>This ship flies a white flag with a red cross. That is the flag of the city of Genoa.`] },
         { id: 'smiler', kind: 'npc', look: 'smiler', name: 'A smiling captain', x: 9, y: 6, face: 'down',
-          claim: `Strong young workers sail free with me. Just put your mark on this [[v|contract]].`,
+          sway: { gain: -1, else: -1 }, claim: `Strong young workers sail free with me. Just put your mark on this [[v|contract]].`,
           asks: {
             gain: `I get a strong worker, and you get a free trip.`,
             else: `>The contract is in Latin. He folds it shut when the interpreter steps closer.`
@@ -2509,7 +2535,7 @@ const WORLD = {
           offers: [{ now: true, choice: 'b', label: `I put my mark on the smiling captain's contract.` }] },
         { id: 'boat', kind: 'bld', type: 'boat', x: 17, y: 8, w: 3, h: 2, name: `A small boat`, see: [`>The small boat has one mast and room for a few bales.`] },
         { id: 'boatman', kind: 'npc', look: 'boatman', name: 'A boat owner', x: 16, y: 6, face: 'down',
-          claim: `One piece of silver, and we sail tonight. Sailors who fear storms are cowards.`,
+          sway: { gain: -1, else: -1 }, claim: `One piece of silver, and we sail tonight. Sailors who fear storms are cowards.`,
           asks: {
             gain: `You pay me before we sail.`,
             else: `The other captains wait for calm skies. I do not.`
@@ -2553,7 +2579,7 @@ const WORLD = {
         { id: 'yakA', kind: 'animal', sprite: 'yak', x: 3, y: 3, name: 'A yak', lines: [`>The yak breathes slowly. The thin air does not seem to trouble it.`] },
         { id: 'yakB', kind: 'animal', sprite: 'yak', x: 5, y: 2, flip: true, name: `A yak`, see: [`>The yak's long hair hangs almost to the ground. Snow sits on its back and does not melt.`] },
         { id: 'pguide', kind: 'npc', look: 'pguide', name: 'A village guide', x: 6, y: 4, face: 'right',
-          claim: `The crossing takes twelve days, and nobody lives up there. Hire our yaks and climb slowly.`,
+          sway: { know: 1, gain: -1, else: 1 }, claim: `The crossing takes twelve days, and nobody lives up there. Hire our yaks and climb slowly.`,
           asks: {
             know: `I cross these mountains every summer and every fall.`,
             gain: `The yaks cost two pieces of silver. That is my living.`,
@@ -2563,7 +2589,7 @@ const WORLD = {
           note: `The guide does earn your silver. Her details still match a real account, so the check held.`,
           offers: [{ item: 'yaks', drops: ['light'], label: `I hire the yaks and climb slowly.`, say: `>The guide puts a yak's lead rope in your hand. "We climb a little each day," she says.` }] },
         { id: 'daoud', kind: 'npc', look: 'daoud', name: 'Daoud', x: 13, y: 4, face: 'left',
-          claim: `I am Daoud. We can cross in four hard days and buy hot food in the villages on top.`,
+          sway: { know: -1, else: -1 }, claim: `I am Daoud. We can cross in four hard days and buy hot food in the villages on top.`,
           asks: {
             know: `I have never crossed these mountains. All mountains are the same.`,
             else: `The guides disagree with me. They only want to rent their yaks.`
@@ -2628,7 +2654,7 @@ const WORLD = {
             envoy: `>A notice is nailed to a post. The paper is yellow and cracked with age.`
           } },
         { id: 'toll', kind: 'npc', look: 'toll', name: 'The toll keeper', x: 4, y: 4, face: 'down',
-          claim: `I keep the [[v|toll]] house. The road to [[l|Tabriz]] is safe. The khan's soldiers guard every mile.`,
+          sway: { when: -1, gain: -1 }, claim: `I keep the [[v|toll]] house. The road to [[l|Tabriz]] is safe. The khan's soldiers guard every mile.`,
           asks: {
             when: `The notice has hung here since [[d|1333 CE]].`,
             gain: `I sell travel passes with the khan's seal. They cost two pieces of silver.`
@@ -2637,7 +2663,7 @@ const WORLD = {
           note: `The notice is from 1333, and the khan who signed it died in 1335.`,
           offers: [{ item: 'oldpass', drops: ['place'], notRoles: ['envoy'], label: `I buy a travel pass with the old khan's seal.`, say: `>The toll keeper holds out a pass with the old khan's seal.` }] },
         { id: 'father', kind: 'npc', look: 'father', name: 'A father on the road', x: 2, y: 7, face: 'right',
-          claim: `Two generals are fighting over the next valley. Their soldiers rob everyone they meet.`,
+          sway: { know: 1, when: 1 }, claim: `Two generals are fighting over the next valley. Their soldiers rob everyone they meet.`,
           asks: {
             know: `We lived in that valley. We saw the soldiers.`,
             when: `We ran three days ago.`
@@ -2715,7 +2741,7 @@ const WORLD = {
         { rankLine: { envoy: `>The customs officer reads your tablet twice. Then he lets you go first.`, merchant: `>The customs officer counts your bales very, very slowly.`, clerk: `>The customs officer hands you his ink so you can fill out your own form.`, laborer: `>The customs officer does not look at you. He talks to your master.` }, id: 'officer', kind: 'npc', look: 'officer', name: 'The customs officer', x: 4, y: 8, face: 'down',
           lines: [`>The [[v|customs]] officer shouts at you in Greek and points at your bags. You do not understand a word.`] },
         { id: 'helper', kind: 'npc', look: 'helper', name: 'A well-dressed stranger', x: 6, y: 9, face: 'left',
-          claim: `The officer says that your goods must stay overnight with a local helper. I will be your helper, for free.`,
+          sway: { gain: -1, else: -1 }, claim: `The officer says that your goods must stay overnight with a local helper. I will be your helper, for free.`,
           asks: {
             gain: `I ask no fee. I only keep your bags in my house tonight.`,
             else: `The officer speaks only Greek. You must take my word for it.`
@@ -2737,7 +2763,7 @@ const WORLD = {
           offers: [{ now: true, choice: 'c', label: `I go with the man in the doorway.` }] },
         { id: 'src', kind: 'source', x: 12, y: 10, idx: 0, agrees: ['persian', 'genoese'], hint: `Look for the kind of helper that the handbook tells merchants to hire.` },
         { id: 'persian', kind: 'npc', look: 'persian', name: 'A merchant from Persia', x: 8, y: 5, face: 'down',
-          claim: `Hire the [[v|interpreter]] Kosmas. He is honest.`,
+          sway: { know: 1, else: 1 }, claim: `Hire the [[v|interpreter]] Kosmas. He is honest.`,
           asks: {
             know: `He has worked for me on three trips.`,
             else: `I do not know the captain from Genoa. Ask him yourself.`
@@ -2745,7 +2771,7 @@ const WORLD = {
           trust: true, best: ['know', 'else'],
           note: `The merchant has used Kosmas himself, and a captain he never met says the same.` },
         { id: 'genoese', kind: 'npc', look: 'genoese', name: 'A captain from Genoa', x: 11, y: 5, face: 'down',
-          claim: `You need Kosmas. He knows the officers of this port.`,
+          sway: { know: 1, else: 1 }, claim: `You need Kosmas. He knows the officers of this port.`,
           asks: {
             know: `I have hired him for years.`,
             else: `I have never met that merchant from Persia.`
@@ -2924,6 +2950,7 @@ const World = (function () {
   function* texts(world) {
     for (const [k, v] of Object.entries(world.help)) yield ['help.' + k, v, 'prose'];
     for (const k of ['locked', 'talkFirst', 'readyLine', 'askFirst', 'pre', 'wrongMatch']) yield [k, world[k], 'prose'];
+    for (const [k, t] of Object.entries(world.sortHint || {})) yield ['sortHint.' + k, t, 'prose'];
     for (const [k, t] of Object.entries(world.faithText || {})) yield ['faithText.' + k, t, 'prose'];
     for (const k of Object.keys(world.judge.q)) { yield ['judge.q.' + k, world.judge.q[k], 'ask']; yield ['judge.yes.' + k, world.judge.yes[k], 'prose']; yield ['judge.no.' + k, world.judge.no[k], 'prose']; }
     for (const [id, c] of Object.entries(world.cards)) { yield [`cards.${id}.name`, c.name, 'name']; yield [`cards.${id}.text`, c.text, 'prose']; }
@@ -2980,6 +3007,7 @@ const World = (function () {
   function validate(world, story, engine, art) {
     const errs = [], info = { maps: 0, people: 0, things: 0, gates: 0, lines: 0, advisers: 0, sources: 0 }, usedCards = new Set();
     const known = '.,~#^TDdf*=+g';
+    for (const [mid, m] of Object.entries(world.maps)) for (const e of m.ents.filter(e => e.claim)) for (const q of Object.keys(e.asks)) if (!e.sway || ![1, -1].includes(e.sway[q])) errs.push(`${mid}.${e.id}: the answer to ${q} has no sorting direction`);
     const decisions = Object.keys(story.scenes).filter(id => story.scenes[id].type === 'decision');
     for (const id of decisions) if (!world.maps[id]) errs.push(`decision ${id} has no place to walk`);
     for (const r of Object.keys(world.roleItem)) if (!world.items[world.roleItem[r]]) errs.push(`role item for ${r} is not defined`);
@@ -5120,13 +5148,47 @@ const RPG = (function () {
     const S = H.state(), a = World.asked(S, W.mapId, e.id), st = World.stamps(S, W.mapId)[e.id], J = WORLD.judge;
     const qs = Object.keys(e.asks), n = qs.filter(q => a[q]).length;
     const opts = qs.map(q => ({ label: J.q[q], done: !!a[q], run: () => { a[q] = 1; H.changed(); Sfx.play('ask'); say([e.asks[q]], e, () => menu(e)); } }));
-    opts.push({ label: st ? 'Change my stamp.' : 'Stamp this source.', done: !!st, run: () => (n ? verdict(e) : say(['#' + WORLD.askFirst], null, () => menu(e))) });
+    opts.push({ label: st ? 'Change my stamp.' : 'Stamp this source.', done: !!st, run: () => (n ? sortThen(e, () => verdict(e)) : say(['#' + WORLD.askFirst], null, () => menu(e))) });
     if (World.ready(WORLD, S, W.mapId)) for (const o of World.offers(WORLD, S, e)) opts.push({ label: o.label, run: () => take(e, o) });
     opts.push({ label: 'Leave', quiet: true, run: endDlg });
     ask('Pick a question to ask.', opts, { head: World.advName(e), focus: true, foot: st ? 'Your stamp: ' + stampText(e, st) : '' });
     const bq = (e.best || []).find(q => !a[q]);
     if (bq) { const shown = W.dlg; clearTimeout(W.hintT); W.hintT = setTimeout(() => { if (W && W.dlg === shown) { const b = el.dlg.querySelector(`[data-rpg="opt"][data-i="${qs.indexOf(bq)}"]`); if (b) { b.classList.add('hint'); b.setAttribute('title', 'Try this question first.'); } } }, 9000); }
   }
+  /* ---------- the sorting game: before you stamp, sort what you learned ---------- */
+  const sortKey = (e, q) => W.mapId + '.' + e.id + '.' + q;
+  function sortThen(e, cb) {
+    const S = H.state(), a = World.asked(S, W.mapId, e.id), rec = S.sortRec = S.sortRec || {};
+    const list = Object.keys(e.asks).filter(q => a[q] && e.sway && e.sway[q] && !(sortKey(e, q) in rec));
+    if (!list.length) return cb();
+    W.dlg = null; el.dlg.hidden = true;
+    openOver('sort', '', () => {}, { bare: true, sort: { e, list, i: 0, miss: false, cb } });
+    drawSort();
+  }
+  function drawSort() {
+    const S = H.state(), o = W.over.sort, e = o.e, rec = S.sortRec, J = WORLD.judge;
+    const placed = Object.keys(e.asks).filter(q => e.sway && sortKey(e, q) in rec && !o.list.slice(o.i).includes(q));
+    const bin = d => placed.filter(q => e.sway[q] === d).map(q => `<li data-say>${H.fmt(e.asks[q])}</li>`).join('') || '<li class="empty">Nothing yet</li>';
+    const q = o.list[o.i], done = o.i >= o.list.length;
+    setOver(`<p class="label">Sort the evidence</p><h2>${esc(World.advName(e))}</h2><p class="sort-claim" data-say>Claim: ${H.fmt(e.claim)}</p>
+      ${done ? `<p class="prompt" data-say>You sorted everything you learned. Look at both piles, then decide: trust or doubt?</p>`
+        : `<div class="sort-card" tabindex="-1"><p class="fine">${esc(J.q[q])}</p><p class="sort-fact" data-say>${H.fmt(e.asks[q])}</p></div>
+           <p class="prompt" data-say>Does this make the claim more believable or less believable?</p>
+           <div class="sort-btns"><button type="button" class="btn sort-down" data-rpg="sort" data-d="-1"><span aria-hidden="true">◀ </span>Less believable</button><button type="button" class="btn sort-up" data-rpg="sort" data-d="1">More believable<span aria-hidden="true"> ▶</span></button></div>
+           ${o.miss ? `<p class="match no" role="alert" data-say>Not quite. ${esc(WORLD.sortHint[q])}</p>` : ''}`}
+      <div class="sort-bins"><div class="bin bin-down"><p class="label">Less believable</p><ul>${bin(-1)}</ul></div><div class="bin bin-up"><p class="label">More believable</p><ul>${bin(1)}</ul></div></div>
+      <div class="row">${done ? `<button type="button" class="btn" data-rpg="sortdone">Stamp this source</button>` : `<span class="fine">Keys: left arrow for less, right arrow for more.</span>`}</div>`);
+    const b = el.over.querySelector(done ? '[data-rpg="sortdone"]' : '.sort-card'); if (b) try { b.focus({ preventScroll: true }); } catch (x) { /* fine */ }   // focus the fact, never one answer
+  }
+  function sortPick(d) {
+    const S = H.state(), o = W.over && W.over.sort; if (!o || o.i >= o.list.length) return;
+    const q = o.list[o.i], ok = o.e.sway[q] === d, k = sortKey(o.e, q);
+    if (!(k in S.sortRec)) S.sortRec[k] = ok ? 1 : 0;
+    H.changed();
+    if (ok) { Sfx.play('right'); o.i++; o.miss = false; } else { Sfx.play('wrong'); o.miss = true; }
+    drawSort();
+  }
+  function sortDone() { const o = W.over && W.over.sort; if (!o) return; W.over.since = 0; closeOver(); o.cb(); }
   function verdict(e) {
     ask('Do you trust this source?', [
       { label: 'I trust this source.', run: () => evidence(e, 1) },
@@ -5256,7 +5318,7 @@ const RPG = (function () {
       <p class="label">Ledger</p>${ledgerHtml()}
       <p class="label">Curiosities</p><p data-say>${curioText()}</p>
       <p class="label">Passport stamps</p>${stampsHtml(S)}
-      <p class="label">How to earn points</p><ul class="ptsrules"><li><b>+10</b> a strong decision on your first try. <b>−5</b> a weak one.</li><li><b>+5</b> a source judged right. <b>−2</b> one judged wrong.</li><li><b>+5</b> a real source matched. <b>−2</b> a wrong match.</li><li><b>+5</b> new goods. <b>+15</b> a curiosity. <b>+3</b> a new sight card.</li><li><b>+10</b> Bori joins you. <b>+5</b> someone only your rank meets. <b>+25</b> some achievements.</li><li><b>−15</b> each life you lose.</li></ul><p class="fine">Your stamps are scored when you choose your way out of a place.</p>`;
+      <p class="label">How to earn points</p><ul class="ptsrules"><li><b>+10</b> a strong decision on your first try. <b>−5</b> a weak one.</li><li><b>+5</b> a source judged right. <b>−2</b> one judged wrong.</li><li><b>+5</b> a real source matched. <b>−2</b> a wrong match.</li><li><b>+2</b> a fact sorted right. <b>−1</b> a fact sorted wrong.</li><li><b>+5</b> new goods. <b>+15</b> a curiosity. <b>+3</b> a new sight card.</li><li><b>+10</b> Bori joins you. <b>+5</b> someone only your rank meets. <b>+25</b> some achievements.</li><li><b>−15</b> each life you lose.</li></ul><p class="fine">Your stamps are scored when you choose your way out of a place.</p>`;
   }
   /* ---------- silk trade ---------- */
   function silkBoard(e) {
@@ -5367,6 +5429,14 @@ const RPG = (function () {
     if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
     const onButton = tag === 'BUTTON' || tag === 'A' || tag === 'SUMMARY';
     if (W.over) {
+      if (W.over.kind === 'sort') {
+        const o = W.over.sort, done = o.i >= o.list.length;
+        if (!done && (k === 'ArrowLeft' || k === '1')) { ev.preventDefault(); sortPick(-1); }
+        else if (!done && (k === 'ArrowRight' || k === '2')) { ev.preventDefault(); sortPick(1); }
+        else if (done && (k === 'Enter' || k === ' ') && !onButton) { ev.preventDefault(); sortDone(); }
+        else if (k === 'Escape') { ev.preventDefault(); W.over.since = 0; closeOver(); }
+        return;
+      }
       if (k === 'Escape' && !W.over.bare) { ev.preventDefault(); W.over.since = 0; closeOver(); }
       else if (/^[1-9]$/.test(k)) { const b = el.over.querySelectorAll('[data-rpg="match"]')[+k - 1]; if (b) { ev.preventDefault(); tryMatch(b.dataset.a); } }
       return;
@@ -5403,6 +5473,8 @@ const RPG = (function () {
     else if (a === 'act') act();
     else if (a === 'close') closeOver();
     else if (a === 'match') tryMatch(b.dataset.a);
+    else if (a === 'sort') sortPick(+b.dataset.d);
+    else if (a === 'sortdone') sortDone();
     else if (!W.dlg && !W.over && a === 'journal') openOver('journal', journal());
     else if (!W.dlg && !W.over && a === 'bag') openOver('bag', bag());
   }
@@ -5456,6 +5528,7 @@ const RPG = (function () {
   const test = {
     state: () => H && H.state(),
     faith() { W.faithAt = 0; },
+    sorting: () => W && W.over && W.over.sort ? { left: W.over.sort.list.length - W.over.sort.i, miss: W.over.sort.miss } : null,
     animals(on) { W.forceAnimals = !!on; W.annoy = 0; },
     fx: () => W && { fxs: W.fxs.map(f => f.k), dog: !!W.dog, dogFx: W.dogFx ? W.dogFx.k : null, month: W.month },
     info() { if (!W) return null; const S = H.state(); return { pet: W.pet ? W.pet.sprite : null, map: W.mapId, x: W.p.x, y: W.p.y, dir: W.p.dir, moving: W.p.moving || W.path.length > 0 || !!W.goal, dlg: W.dlg ? W.dlg.mode : null, over: W.over ? W.over.kind : null, view: W.view, touch: W.touch, ready: World.ready(WORLD, S, W.mapId), held: World.held(S), heard: Object.keys(World.heard(S, W.mapId)), pre: !!S.pre, progress: World.progress(WORLD, S, W.mapId), cards: (S.cards || []).length }; },
@@ -5702,7 +5775,7 @@ const RPG = (function () {
   }
   /* points: show every gain and loss as it happens */
   let ptsS = null, ptsParts = null;
-  const PTS_WHY = { dec: 'Strong decision', decW: 'Weak decision', st: 'Source judged right', stP: 'Right stamp, weaker reason', stW: 'Source judged wrong', ln: 'Real source matched', lnW: 'Wrong match', goods: 'New goods found', eggs: 'Curiosity found', deaths: 'Lost a life' };
+  const PTS_WHY = { dec: 'Strong decision', decW: 'Weak decision', st: 'Source judged right', stP: 'Right stamp, weaker reason', stW: 'Source judged wrong', ln: 'Real source matched', lnW: 'Wrong match', sort: 'Fact sorted right', sortW: 'Fact sorted wrong', goods: 'New goods found', eggs: 'Curiosity found', deaths: 'Lost a life' };
   function popPoints() {
     const now = E.pointParts(S);
     if (ptsS !== S || !ptsParts) { ptsS = S; ptsParts = now; return; }
@@ -5902,6 +5975,19 @@ const RPG = (function () {
       ${sc.meanwhile ? `<details class="more"><summary>${esc(STORY.meanwhile[sc.meanwhile].where)}</summary><p>${fmt(STORY.meanwhile[sc.meanwhile].text)}</p></details>` : ''}
       <div class="row"><button type="button" class="btn" data-act="next">Keep going west</button><button type="button" class="btn quiet" data-act="home">Stop here for today</button></div>`;
   }
+  /* Read mode sorting: one row per fact, two buttons, the same points */
+  function readSort(id, e) {
+    if (!e.sway) return '';
+    const rec = S.sortRec || {}, J = WORLD.judge, miss = readMiss;
+    const rows = Object.keys(e.asks).map(q => {
+      const k = id + '.' + e.id + '.' + q;
+      if (k in rec && (rec[k] === 1 || readSorted[k])) return `<li class="sorted ${e.sway[q] > 0 ? 'up' : 'down'}"><b>${e.sway[q] > 0 ? 'More believable' : 'Less believable'}:</b> <span data-say>${esc(J.q[q])}</span></li>`;
+      return `<li><span data-say>${esc(J.q[q])}</span> <button type="button" class="btn quiet small" data-act="sortPick" data-k="${k}" data-d="-1">Less believable</button> <button type="button" class="btn quiet small" data-act="sortPick" data-k="${k}" data-d="1">More believable</button>
+        ${miss === k ? `<span class="err" role="alert" data-say>Not quite. ${esc(WORLD.sortHint[q])}</span>` : ''}</li>`;
+    }).join('');
+    return `<div class="readsort"><p class="label">Sort the evidence</p><p class="fine" data-say>Does each answer make the claim more believable or less believable?</p><ul>${rows}</ul></div>`;
+  }
+  let readMiss = null; const readSorted = {};
   /* Read mode gets the same extras as the walk-around picture: rank-only people, silk trading, Bori, and sounds */
   function readExtras(id, m, strip) {
     let h = '';
@@ -5933,6 +6019,7 @@ const RPG = (function () {
       return `<section class="adv"><h2>${esc(World.advName(e))} <span class="tag">Made for this game</span></h2>
         <div data-say>${paras(World.helloFor(e, S.role).map(strip).concat([strip(e.claim)]))}</div>
         <dl class="qa" data-say>${qs.map(q => `<div><dt>${esc(J.q[q])}</dt><dd>${fmt(strip(e.asks[q]))}</dd></div>`).join('')}</dl>
+        ${readSort(id, e)}
         <div class="fields"><div class="field"><label for="v-${e.id}">Do you trust this source?</label><select id="v-${e.id}" data-stamp="${e.id}" data-part="t"><option value="">Choose</option><option value="1"${mine.t === 1 ? ' selected' : ''}>I trust this source.</option><option value="0"${mine.t === 0 ? ' selected' : ''}>I doubt this source.</option></select></div>
         <div class="field"><label for="r-${e.id}">Your best evidence is the answer to:</label><select id="r-${e.id}" data-stamp="${e.id}" data-part="r"><option value="">Choose</option>${qs.map(q => `<option value="${q}"${mine.r === q ? ' selected' : ''}>${esc(J.q[q])}</option>`).join('')}</select></div></div></section>`;
     }).join('');
@@ -6353,6 +6440,12 @@ const RPG = (function () {
     },
     silkBuy() { const pr = WORLD.silkPrice[S.scene], b = S.flags.bolts || 0; if (pr > 1 || b >= WORLD.silkBuy || S.silver < pr) return; S.silver -= pr; S.flags.bolts = b + 1; S.flags.boughtSilk = 1; save(); render(true); },
     silkSell() { const pr = WORLD.silkPrice[S.scene], b = S.flags.bolts || 0; if (pr <= 1 || !b) return; S.silver += pr * b; S.flags.bolts = 0; S.flags.soldSilk = (S.flags.soldSilk || 0) + pr * b; if (pr >= 4) { S.flags.soldWest = 1; E.award(S, 'a_silk', 25, 'Achievement: Silk trader'); } save(); render(true); },
+    sortPick(el) {
+      const k = el.dataset.k, [id, adv, q] = k.split('.'), e = WORLD.maps[id].ents.find(x => x.id === adv), ok = e.sway[q] === +el.dataset.d;
+      S.sortRec = S.sortRec || {}; if (!(k in S.sortRec)) S.sortRec[k] = ok ? 1 : 0;
+      if (ok) { readSorted[k] = 1; readMiss = null; } else readMiss = k;
+      save(); updateHud(); render(true);
+    },
     adopt() { if (!S.dog) { S.dog = { name: 'Bori', mood: 2 }; E.award(S, 'bori', 10, 'Bori joins you'); save(); render(true); } },
     etPick(el) {
       if (V.picked) return;
