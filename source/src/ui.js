@@ -190,8 +190,31 @@
       <button type="button" class="hud-role" data-act="panel" data-p="role">${esc(role().title)}</button>
       <span class="hud-item"><span class="k wide">Strength</span><span class="hearts" role="img" aria-label="Strength ${S.hearts} of ${E.MAX_HEARTS}">${hearts}</span></span>
       <span class="hud-item"><span class="k">${moneyWord()}</span><span class="num">${S.silver}</span></span>
+      <span class="hud-item hud-pts"><span class="k">Points</span><span class="num" id="hud-pts">${E.points(S)}</span></span>
       <span class="hud-item"><span class="k"><span class="wide">Lives lost</span><span class="narrow">Lost</span></span><span class="num">${S.deaths}</span></span>
       <span class="hud-item goods"><span class="k">Goods</span><span class="num">${(S.cards || []).length + (S.cards0 || 0)}/${Object.keys(WORLD.cards).length}</span></span>`;
+    popPoints();
+  }
+  /* points: show every gain and loss as it happens */
+  let ptsS = null, ptsParts = null;
+  const PTS_WHY = { dec: 'Strong decision', decW: 'Weak decision', st: 'Source judged right', stP: 'Right stamp, weaker reason', stW: 'Source judged wrong', ln: 'Real source matched', lnW: 'Wrong match', goods: 'New goods found', eggs: 'Curiosity found', deaths: 'Lost a life' };
+  function popPoints() {
+    const now = E.pointParts(S);
+    if (ptsS !== S || !ptsParts) { ptsS = S; ptsParts = now; return; }
+    const pops = [];
+    for (const k in E.PTS) { const d = now[k] - ptsParts[k]; if (d > 0) pops.push([E.PTS[k] * d, PTS_WHY[k] + (d > 1 ? ` (${d})` : '')]); }
+    if (now.bonus !== ptsParts.bonus) pops.push([now.bonus - ptsParts.bonus, S.lastBonus || 'Bonus']);
+    ptsParts = now;
+    if (!pops.length) return;
+    let box = document.querySelector('.pts-pops'); if (!box) { box = document.createElement('div'); box.className = 'pts-pops'; box.setAttribute('role', 'status'); document.body.appendChild(box); }
+    const anchor = document.querySelector('#hud-pts'); if (anchor) { const r = anchor.getBoundingClientRect(); box.style.left = Math.round(r.left + r.width / 2) + 'px'; box.style.top = Math.round(r.bottom + 6) + 'px'; }
+    for (const [n, why] of pops) {
+      const p = document.createElement('div'); p.className = 'pts-pop ' + (n >= 0 ? 'up' : 'down');
+      p.innerHTML = `<b>${n >= 0 ? '+' : '−'}${Math.abs(n)}</b> ${esc(why)}`; box.appendChild(p);
+      setTimeout(() => p.remove(), 3200);
+      if (anchor) { anchor.classList.remove('bump-up', 'bump-down'); void anchor.offsetWidth; anchor.classList.add(n >= 0 ? 'bump-up' : 'bump-down'); }
+    }
+    if (anchor) { const r = anchor.getBoundingClientRect(), w = box.offsetWidth, cx = r.left + r.width / 2; box.style.left = Math.round(Math.max(w / 2 + 8, Math.min(innerWidth - w / 2 - 8, cx))) + 'px'; }
   }
   function updateFoot() {
     let where = 'Surviving the Silk Road';
@@ -293,9 +316,9 @@
     { id: 'match', name: 'Source detective', how: 'Match every real source on the first try.', pts: 30, got: d => d.links.seen > 0 && d.links.right === d.links.seen },
     { id: 'choose', name: 'Wise traveler', how: 'Make every decision right on the first try.', pts: 60, got: d => d.items.some(i => i.faced) && d.items.filter(i => i.faced).every(i => i.ok) },
     { id: 'et', name: 'Strong argument', how: 'Get all three exit ticket parts on the first try.', pts: 30, got: () => S.et.length === 3 && S.et.every(Boolean) },
-    { id: 'eggs', name: 'Curious mind', how: 'Find all 5 curiosities.', pts: 25, got: () => (S.eggs || []).length >= 5 },
+    { id: 'eggs', live: true, name: 'Curious mind', how: 'Find all 5 curiosities.', pts: 25, got: () => (S.eggs || []).length >= 5 },
     { id: 'bori', name: 'Best friend', how: 'Bring Bori the dog to the end happy and healthy.', pts: 30, got: () => S.dog && S.dog.mood >= 2 },
-    { id: 'silk', name: 'Silk trader', how: 'Buy extra silk in the east and sell it in the west.', pts: 25, got: () => !!S.flags.soldWest },
+    { id: 'silk', live: true, name: 'Silk trader', how: 'Buy extra silk in the east and sell it in the west.', pts: 25, got: () => !!S.flags.soldWest },
     { id: 'rank', name: 'Your own road', how: 'Meet every person that only your rank can meet.', pts: 20, got: () => { const mine = rankPeople(S.role, S.route); return mine.length > 0 && mine.every(k => S.flags['g_' + k]); } },
     { id: 'roads', name: 'Both roads', how: 'Finish once by the north road and once by the south road.', pts: 40, got: () => past().roads.N && past().roads.S },
     { id: 'ranks', name: 'Every rank', how: 'Finish the game as all four ranks.', pts: 60, got: () => E.ROLE_ORDER.every(r => past().ranks[r]) }
@@ -309,14 +332,15 @@
   function scoreBox(code) {
     const d = E.decode(STORY, WORLD, code); if (!d) return '';
     remember();
-    const dec = d.items.filter(i => i.ok).length, base = dec * 10 + d.stamps.right * 5 + d.links.right * 5;
-    const got = ACH.filter(a => a.got(d)), bonus = got.reduce((n, a) => n + a.pts, 0);
-    const li = a => { const on = got.includes(a); return `<li class="ach ${on ? 'on' : 'off'}"><span class="ach-pts">+${a.pts}</span><b>${esc(a.name)}.</b> <span data-say>${on ? 'Earned.' : esc(a.how)}</span></li>`; };
-    return `<section class="box score"><h2>Your score: ${base + bonus} points</h2>
-      <p data-say>You earned ${base} points on the road: 10 for each decision right on the first try, and 5 for each source you stamped or matched right. Achievements added ${bonus} bonus points.</p>
+    const road = E.points(S), live = a => a.live && S.got && S.got['a_' + a.id];
+    const endGot = ACH.filter(a => !a.live && a.got(d)), bonus = endGot.reduce((n, a) => n + a.pts, 0);
+    const li = a => { const on = live(a) || endGot.includes(a); return `<li class="ach ${on ? 'on' : 'off'}"><span class="ach-pts">+${a.pts}</span><b>${esc(a.name)}.</b> <span data-say>${on ? (a.live ? 'Earned on the road.' : 'Earned.') : esc(a.how)}</span></li>`; };
+    return `<section class="box score"><h2>Your score: ${road + bonus} points</h2>
+      <p data-say>You ended the road with ${road} points. Achievements at the end added ${bonus} more.</p>
       <ul class="achs">${ACH.map(li).join('')}</ul>
       <p class="fine">Your teacher reads your travel code, not this score.</p></section>`;
   }
+
   function cerCard(sc, miss, ok) {
     return `<section class="box cer ${ok ? 'ok' : 'no'}"><h2>${ok ? 'Why this choice was sound' : 'What the evidence showed'}</h2>
       ${miss ? `<p class="miss" data-say>${fmt(miss)}</p>` : ''}
@@ -819,12 +843,12 @@
     toEt() { show('et', { part: 0, picked: null }); },
     rankMeet(el) {
       const id = S.scene, e = WORLD.maps[id].ents.find(x => x.id === el.dataset.id), gk = 'g_' + id + '.' + e.id; if (!e || S.flags[gk]) return;
-      S.flags[gk] = true; if (e.gift) { if (e.gift.silver) S.silver = Math.max(0, S.silver + e.gift.silver); if (e.gift.hearts) S.hearts = Math.min(E.MAX_HEARTS, S.hearts + e.gift.hearts); }
+      S.flags[gk] = true; E.award(S, 'rank_' + gk, 5, 'Met someone only your rank meets'); if (e.gift) { if (e.gift.silver) S.silver = Math.max(0, S.silver + e.gift.silver); if (e.gift.hearts) S.hearts = Math.min(E.MAX_HEARTS, S.hearts + e.gift.hearts); }
       save(); render(true);
     },
     silkBuy() { const pr = WORLD.silkPrice[S.scene], b = S.flags.bolts || 0; if (pr > 1 || b >= WORLD.silkBuy || S.silver < pr) return; S.silver -= pr; S.flags.bolts = b + 1; S.flags.boughtSilk = 1; save(); render(true); },
-    silkSell() { const pr = WORLD.silkPrice[S.scene], b = S.flags.bolts || 0; if (pr <= 1 || !b) return; S.silver += pr * b; S.flags.bolts = 0; S.flags.soldSilk = (S.flags.soldSilk || 0) + pr * b; if (pr >= 4) S.flags.soldWest = 1; save(); render(true); },
-    adopt() { if (!S.dog) { S.dog = { name: 'Bori', mood: 2 }; save(); render(true); } },
+    silkSell() { const pr = WORLD.silkPrice[S.scene], b = S.flags.bolts || 0; if (pr <= 1 || !b) return; S.silver += pr * b; S.flags.bolts = 0; S.flags.soldSilk = (S.flags.soldSilk || 0) + pr * b; if (pr >= 4) { S.flags.soldWest = 1; E.award(S, 'a_silk', 25, 'Achievement: Silk trader'); } save(); render(true); },
+    adopt() { if (!S.dog) { S.dog = { name: 'Bori', mood: 2 }; E.award(S, 'bori', 10, 'Bori joins you'); save(); render(true); } },
     etPick(el) {
       if (V.picked) return;
       const i = V.part || 0, opt = STORY.exitTicket.parts[i].options.find(o => o.id === el.dataset.c);

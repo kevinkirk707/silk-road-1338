@@ -190,6 +190,22 @@ const Engine = (function () {
     if (stop === 4) return COMMON.concat([BRANCH[route][0]]);
     return COMMON.concat(BRANCH[route]);
   }
+  /* ---------- points ----------
+     Earned: 10 a decision right on the first try, 5 a source judged fully right (2 if you trusted or doubted right but for a weaker reason),
+     5 a real source matched right, 5 a kind of goods found, 15 a curiosity, and one-time bonuses (sights, Bori, rank-only people, achievements).
+     Lost: 5 a weak first decision, 2 a source judged wrong, 2 a wrong match, 15 more for each life lost. */
+  const PTS = { dec: 10, decW: -5, st: 5, stP: 2, stW: -2, ln: 5, lnW: -2, goods: 5, eggs: 15, deaths: -15 };
+  function pointParts(s) {
+    const r = s.rec || { st: {}, ln: {} }, st = Object.values(r.st), ln = Object.values(r.ln), f = Object.values(s.first || {});
+    return { dec: f.filter(Boolean).length, decW: f.filter(x => !x).length, st: st.filter(v => v === 2).length, stP: st.filter(v => v === 1).length, stW: st.filter(v => v === 0).length,
+      ln: ln.filter(v => v === 1).length, lnW: ln.filter(v => v === 0).length, goods: (s.cards || []).length + (s.cards0 || 0), eggs: (s.eggs || []).length, deaths: s.deaths || 0, bonus: s.bonus || 0 };
+  }
+  function points(s) { const p = pointParts(s); let n = p.bonus; for (const k in PTS) n += PTS[k] * p[k]; return Math.max(0, n); }
+  /* a one-time bonus: returns false if already given */
+  function award(s, key, n, label) {
+    s.got = s.got || {}; if (s.got[key]) return false;
+    s.got[key] = 1; s.bonus = (s.bonus || 0) + n; s.lastBonus = label; return true;
+  }
   function stopOf(s) { return s.ended ? (s.ended === 'relay' ? 6 : 5) : (STOP_SCENE[s.scene] || 0); }
   function encode(story, world, s, stop) {
     if (stop === undefined) stop = stopOf(s);
@@ -263,7 +279,7 @@ const Engine = (function () {
   }
   function hashStr(str) { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
 
-  return {
+  return { PTS, pointParts, points, award,
     DAYS, ROLE_ORDER, COMMON, BRANCH, MAX_HEARTS,
     birthDigits, birthNumber, roleForNumber, validDate, lotteryOdds,
     newState, enter, restore, choicesFor, costFor, choose, sceneList, skillSummary,

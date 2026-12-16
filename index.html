@@ -513,6 +513,21 @@ body.stopview .mapwrap { display: none; }
 .bori-line { color: var(--people); font-style: italic; }
 .readybar.small { top: 4px; font-size: .72rem; padding: .15rem .5rem; white-space: nowrap; }
 .soundcap.small { bottom: 4px; font-size: .68rem; padding: .15rem .45rem; }
+
+/* Revision 9: live points */
+.hud-pts .num { color: var(--date); font-weight: 800; display: inline-block; }
+.hud-pts .num.bump-up { animation: ptsup .6s ease-out; }
+.hud-pts .num.bump-down { animation: ptsdown .6s ease-out; }
+@keyframes ptsup { 30% { transform: scale(1.5); color: var(--vocab); } }
+@keyframes ptsdown { 30% { transform: scale(1.4); color: #ff5a5a; } }
+.pts-pops { position: fixed; z-index: 60; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 4px; pointer-events: none; }
+.pts-pop { font-size: .85rem; padding: .2rem .6rem; border-radius: 6px; background: rgba(0,0,0,.85); white-space: nowrap; animation: ptsfloat 3.2s ease-out forwards; }
+.pts-pop.up { color: var(--vocab); border: 1px solid var(--vocab); }
+.pts-pop.down { color: #ff7070; border: 1px solid #ff5a5a; }
+.pts-pop b { font-size: 1rem; }
+@keyframes ptsfloat { 0% { opacity: 0; transform: translateY(-6px); } 10% { opacity: 1; transform: none; } 80% { opacity: 1; } 100% { opacity: 0; transform: translateY(8px); } }
+@media (prefers-reduced-motion: reduce) { .pts-pop, .hud-pts .num { animation: none !important; } }
+.ptsrules { margin: .2rem 0 .6rem; padding-left: 1.1rem; } .ptsrules li { margin: .15rem 0; } .ptsrules b { color: var(--date); }
 </style>
 </head>
 <body>
@@ -1595,6 +1610,22 @@ const Engine = (function () {
     if (stop === 4) return COMMON.concat([BRANCH[route][0]]);
     return COMMON.concat(BRANCH[route]);
   }
+  /* ---------- points ----------
+     Earned: 10 a decision right on the first try, 5 a source judged fully right (2 if you trusted or doubted right but for a weaker reason),
+     5 a real source matched right, 5 a kind of goods found, 15 a curiosity, and one-time bonuses (sights, Bori, rank-only people, achievements).
+     Lost: 5 a weak first decision, 2 a source judged wrong, 2 a wrong match, 15 more for each life lost. */
+  const PTS = { dec: 10, decW: -5, st: 5, stP: 2, stW: -2, ln: 5, lnW: -2, goods: 5, eggs: 15, deaths: -15 };
+  function pointParts(s) {
+    const r = s.rec || { st: {}, ln: {} }, st = Object.values(r.st), ln = Object.values(r.ln), f = Object.values(s.first || {});
+    return { dec: f.filter(Boolean).length, decW: f.filter(x => !x).length, st: st.filter(v => v === 2).length, stP: st.filter(v => v === 1).length, stW: st.filter(v => v === 0).length,
+      ln: ln.filter(v => v === 1).length, lnW: ln.filter(v => v === 0).length, goods: (s.cards || []).length + (s.cards0 || 0), eggs: (s.eggs || []).length, deaths: s.deaths || 0, bonus: s.bonus || 0 };
+  }
+  function points(s) { const p = pointParts(s); let n = p.bonus; for (const k in PTS) n += PTS[k] * p[k]; return Math.max(0, n); }
+  /* a one-time bonus: returns false if already given */
+  function award(s, key, n, label) {
+    s.got = s.got || {}; if (s.got[key]) return false;
+    s.got[key] = 1; s.bonus = (s.bonus || 0) + n; s.lastBonus = label; return true;
+  }
   function stopOf(s) { return s.ended ? (s.ended === 'relay' ? 6 : 5) : (STOP_SCENE[s.scene] || 0); }
   function encode(story, world, s, stop) {
     if (stop === undefined) stop = stopOf(s);
@@ -1668,7 +1699,7 @@ const Engine = (function () {
   }
   function hashStr(str) { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
 
-  return {
+  return { PTS, pointParts, points, award,
     DAYS, ROLE_ORDER, COMMON, BRANCH, MAX_HEARTS,
     birthDigits, birthNumber, roleForNumber, validDate, lotteryOdds,
     newState, enter, restore, choicesFor, costFor, choose, sceneList, skillSummary,
@@ -5026,6 +5057,7 @@ const RPG = (function () {
   /* a curiosity: a small hidden find. Four are real objects of the time, and one is a joke. */
   const EGGS = 5;
   function curiosity(id, e) {
+    if ((H.state().eggs || []).length + 1 >= EGGS) Engine.award(H.state(), 'a_eggs', 25, 'Achievement: Curious mind');
     const S = H.state(); S.eggs = S.eggs || [];
     if (S.eggs.includes(id)) return;
     S.eggs.push(id); H.changed(); Sfx.play('pick');
@@ -5045,7 +5077,7 @@ const RPG = (function () {
     if (e.stray) {
       Sfx.play('look');
       return say(['>A thin dog sniffs at your bag. It smells your bread.'], null, () => ask('Share your bread with the dog?', [
-        { label: 'Yes, share my bread.', run: () => { S.dog = { name: 'Bori', mood: 2 }; H.changed(); Sfx.play('pick');
+        { label: 'Yes, share my bread.', run: () => { S.dog = { name: 'Bori', mood: 2 }; Engine.award(S, 'bori', 10, 'Bori joins you'); H.changed(); Sfx.play('pick');
           W.ents = W.ents.filter(x => x !== e); W.statics = W.statics.filter(x => x.e !== e); delete W.byId[e.id];
           W.dog = { x: e.x, y: e.y, tx: e.x, ty: e.y, fx: e.x, fy: e.y, flip: false };
           say(['>The dog eats the bread and wags its whole body. You name him Bori. He follows you now.', '#Bori does well when you choose well. Careless choices make him tired.'], null, endDlg); } },
@@ -5056,7 +5088,7 @@ const RPG = (function () {
       const lines = (first ? ['#Only ' + (/^[aeiou]/i.test(STORY.roles[S.role].title) ? 'an ' : 'a ') + STORY.roles[S.role].title.toLowerCase() + ' meets this person. Your rank shapes your road.'] : []).concat(e.lines);
       return say(lines, e, () => {
         if (!first) return endDlg();
-        S.flags[gk] = true;
+        S.flags[gk] = true; Engine.award(S, 'rank_' + gk, 5, 'Met someone only your rank meets');
         if (e.gift) { if (e.gift.silver) S.silver = Math.max(0, S.silver + e.gift.silver); if (e.gift.hearts) S.hearts = Math.min(Engine.MAX_HEARTS, S.hearts + e.gift.hearts); Sfx.play(e.gift.silver < 0 ? 'wrong' : 'pick'); }
         H.changed();
         if (e.giftLine) return say([e.giftLine], null, endDlg);
@@ -5139,7 +5171,7 @@ const RPG = (function () {
   /* a sight: a real place or thing in the picture, with what is known about it and what the game changed */
   function showSight(e) {
     const S = H.state(), g = WORLD.sights[e.sight], h = World.heard(S, W.mapId);
-    if (!h['_s' + e.sight]) { h['_s' + e.sight] = 1; H.changed(); Sfx.play('pick'); }
+    if (!h['_s' + e.sight]) { h['_s' + e.sight] = 1; Engine.award(S, 'sight_' + e.sight, 3, 'New sight'); H.changed(); Sfx.play('pick'); }
     openOver('sight', `<article class="card sight"><p class="label">Look closer: a real place</p><canvas class="pic big" data-art="${esc(g.art)}" role="img" aria-label="${esc(g.name)}, drawn in pixels"></canvas>
       <h2 class="over-h" data-say>${esc(g.name)}</h2><p class="card-text" data-say>${H.fmt(g.text)}</p>
       <p class="fine" data-say>${H.fmt(g.where)}</p><p class="fine">Source: ${esc(g.src)}. The full list is in “What is real?”.</p></article>`, endDlg);
@@ -5223,7 +5255,8 @@ const RPG = (function () {
       ${srcs.length ? srcs.map(e => H.sourceCard(sc.sources[e.idx].id, sc.sources[e.idx].says)).join('') : `<p data-say>You have not matched a real source here yet.</p>`}
       <p class="label">Ledger</p>${ledgerHtml()}
       <p class="label">Curiosities</p><p data-say>${curioText()}</p>
-      <p class="label">Passport stamps</p>${stampsHtml(S)}`;
+      <p class="label">Passport stamps</p>${stampsHtml(S)}
+      <p class="label">How to earn points</p><ul class="ptsrules"><li><b>+10</b> a strong decision on your first try. <b>−5</b> a weak one.</li><li><b>+5</b> a source judged right. <b>−2</b> one judged wrong.</li><li><b>+5</b> a real source matched. <b>−2</b> a wrong match.</li><li><b>+5</b> new goods. <b>+15</b> a curiosity. <b>+3</b> a new sight card.</li><li><b>+10</b> Bori joins you. <b>+5</b> someone only your rank meets. <b>+25</b> some achievements.</li><li><b>−15</b> each life you lose.</li></ul><p class="fine">Your stamps are scored when you choose your way out of a place.</p>`;
   }
   /* ---------- silk trade ---------- */
   function silkBoard(e) {
@@ -5236,7 +5269,7 @@ const RPG = (function () {
         S.silver -= here; S.flags.bolts = b + 1; S.flags.boughtSilk = 1; H.changed(); Sfx.play('pick'); showGoal();
         say(['>You buy a bolt of silk and tie it onto your load.', `#You carry ${b + 1} extra ${b ? 'bolts' : 'bolt'}. Silk sells for much more in the west, but now you have less money for the road.`], null, endDlg); } });
       if (!east && b > 0) opts.push({ label: `Sell my ${b} ${b === 1 ? 'bolt' : 'bolts'} for ${here} each.`, run: () => {
-        S.silver += here * b; S.flags.bolts = 0; S.flags.soldSilk = (S.flags.soldSilk || 0) + here * b; if (here >= 4) S.flags.soldWest = 1; H.changed(); Sfx.play('right'); showGoal();
+        S.silver += here * b; S.flags.bolts = 0; S.flags.soldSilk = (S.flags.soldSilk || 0) + here * b; if (here >= 4) { S.flags.soldWest = 1; Engine.award(S, 'a_silk', 25, 'Achievement: Silk trader'); } H.changed(); Sfx.play('right'); showGoal();
         say([`>You sell your silk for ${here * b}.`, here >= 4 ? '#You bought cheap in the east and sold high in the west. That is how silk traders grew rich.' : '#You made a little. Farther west, silk sells for more.'], null, endDlg); } });
       if (!opts.length) {
         if (east && b >= WORLD.silkBuy) return say(['#Your camels cannot carry any more extra silk.'], null, endDlg);
@@ -5260,7 +5293,7 @@ const RPG = (function () {
     }
   }
   function spit(e) {
-    const S = H.state(); S.flags.spat = 1; H.changed(); Sfx.play('spit');
+    const S = H.state(); S.flags.spat = 1; Engine.award(S, 'spit', -1, 'A camel spat on you'); H.changed(); Sfx.play('spit');
     W.fxs.push({ k: 'spit', e, t: W.t, to: { x: W.p.x, y: W.p.y } });
     say(['>The camel spits at you! Camels spit when someone crowds them. Give them room.'], null, endDlg);
   }
@@ -5662,8 +5695,31 @@ const RPG = (function () {
       <button type="button" class="hud-role" data-act="panel" data-p="role">${esc(role().title)}</button>
       <span class="hud-item"><span class="k wide">Strength</span><span class="hearts" role="img" aria-label="Strength ${S.hearts} of ${E.MAX_HEARTS}">${hearts}</span></span>
       <span class="hud-item"><span class="k">${moneyWord()}</span><span class="num">${S.silver}</span></span>
+      <span class="hud-item hud-pts"><span class="k">Points</span><span class="num" id="hud-pts">${E.points(S)}</span></span>
       <span class="hud-item"><span class="k"><span class="wide">Lives lost</span><span class="narrow">Lost</span></span><span class="num">${S.deaths}</span></span>
       <span class="hud-item goods"><span class="k">Goods</span><span class="num">${(S.cards || []).length + (S.cards0 || 0)}/${Object.keys(WORLD.cards).length}</span></span>`;
+    popPoints();
+  }
+  /* points: show every gain and loss as it happens */
+  let ptsS = null, ptsParts = null;
+  const PTS_WHY = { dec: 'Strong decision', decW: 'Weak decision', st: 'Source judged right', stP: 'Right stamp, weaker reason', stW: 'Source judged wrong', ln: 'Real source matched', lnW: 'Wrong match', goods: 'New goods found', eggs: 'Curiosity found', deaths: 'Lost a life' };
+  function popPoints() {
+    const now = E.pointParts(S);
+    if (ptsS !== S || !ptsParts) { ptsS = S; ptsParts = now; return; }
+    const pops = [];
+    for (const k in E.PTS) { const d = now[k] - ptsParts[k]; if (d > 0) pops.push([E.PTS[k] * d, PTS_WHY[k] + (d > 1 ? ` (${d})` : '')]); }
+    if (now.bonus !== ptsParts.bonus) pops.push([now.bonus - ptsParts.bonus, S.lastBonus || 'Bonus']);
+    ptsParts = now;
+    if (!pops.length) return;
+    let box = document.querySelector('.pts-pops'); if (!box) { box = document.createElement('div'); box.className = 'pts-pops'; box.setAttribute('role', 'status'); document.body.appendChild(box); }
+    const anchor = document.querySelector('#hud-pts'); if (anchor) { const r = anchor.getBoundingClientRect(); box.style.left = Math.round(r.left + r.width / 2) + 'px'; box.style.top = Math.round(r.bottom + 6) + 'px'; }
+    for (const [n, why] of pops) {
+      const p = document.createElement('div'); p.className = 'pts-pop ' + (n >= 0 ? 'up' : 'down');
+      p.innerHTML = `<b>${n >= 0 ? '+' : '−'}${Math.abs(n)}</b> ${esc(why)}`; box.appendChild(p);
+      setTimeout(() => p.remove(), 3200);
+      if (anchor) { anchor.classList.remove('bump-up', 'bump-down'); void anchor.offsetWidth; anchor.classList.add(n >= 0 ? 'bump-up' : 'bump-down'); }
+    }
+    if (anchor) { const r = anchor.getBoundingClientRect(), w = box.offsetWidth, cx = r.left + r.width / 2; box.style.left = Math.round(Math.max(w / 2 + 8, Math.min(innerWidth - w / 2 - 8, cx))) + 'px'; }
   }
   function updateFoot() {
     let where = 'Surviving the Silk Road';
@@ -5765,9 +5821,9 @@ const RPG = (function () {
     { id: 'match', name: 'Source detective', how: 'Match every real source on the first try.', pts: 30, got: d => d.links.seen > 0 && d.links.right === d.links.seen },
     { id: 'choose', name: 'Wise traveler', how: 'Make every decision right on the first try.', pts: 60, got: d => d.items.some(i => i.faced) && d.items.filter(i => i.faced).every(i => i.ok) },
     { id: 'et', name: 'Strong argument', how: 'Get all three exit ticket parts on the first try.', pts: 30, got: () => S.et.length === 3 && S.et.every(Boolean) },
-    { id: 'eggs', name: 'Curious mind', how: 'Find all 5 curiosities.', pts: 25, got: () => (S.eggs || []).length >= 5 },
+    { id: 'eggs', live: true, name: 'Curious mind', how: 'Find all 5 curiosities.', pts: 25, got: () => (S.eggs || []).length >= 5 },
     { id: 'bori', name: 'Best friend', how: 'Bring Bori the dog to the end happy and healthy.', pts: 30, got: () => S.dog && S.dog.mood >= 2 },
-    { id: 'silk', name: 'Silk trader', how: 'Buy extra silk in the east and sell it in the west.', pts: 25, got: () => !!S.flags.soldWest },
+    { id: 'silk', live: true, name: 'Silk trader', how: 'Buy extra silk in the east and sell it in the west.', pts: 25, got: () => !!S.flags.soldWest },
     { id: 'rank', name: 'Your own road', how: 'Meet every person that only your rank can meet.', pts: 20, got: () => { const mine = rankPeople(S.role, S.route); return mine.length > 0 && mine.every(k => S.flags['g_' + k]); } },
     { id: 'roads', name: 'Both roads', how: 'Finish once by the north road and once by the south road.', pts: 40, got: () => past().roads.N && past().roads.S },
     { id: 'ranks', name: 'Every rank', how: 'Finish the game as all four ranks.', pts: 60, got: () => E.ROLE_ORDER.every(r => past().ranks[r]) }
@@ -5781,14 +5837,15 @@ const RPG = (function () {
   function scoreBox(code) {
     const d = E.decode(STORY, WORLD, code); if (!d) return '';
     remember();
-    const dec = d.items.filter(i => i.ok).length, base = dec * 10 + d.stamps.right * 5 + d.links.right * 5;
-    const got = ACH.filter(a => a.got(d)), bonus = got.reduce((n, a) => n + a.pts, 0);
-    const li = a => { const on = got.includes(a); return `<li class="ach ${on ? 'on' : 'off'}"><span class="ach-pts">+${a.pts}</span><b>${esc(a.name)}.</b> <span data-say>${on ? 'Earned.' : esc(a.how)}</span></li>`; };
-    return `<section class="box score"><h2>Your score: ${base + bonus} points</h2>
-      <p data-say>You earned ${base} points on the road: 10 for each decision right on the first try, and 5 for each source you stamped or matched right. Achievements added ${bonus} bonus points.</p>
+    const road = E.points(S), live = a => a.live && S.got && S.got['a_' + a.id];
+    const endGot = ACH.filter(a => !a.live && a.got(d)), bonus = endGot.reduce((n, a) => n + a.pts, 0);
+    const li = a => { const on = live(a) || endGot.includes(a); return `<li class="ach ${on ? 'on' : 'off'}"><span class="ach-pts">+${a.pts}</span><b>${esc(a.name)}.</b> <span data-say>${on ? (a.live ? 'Earned on the road.' : 'Earned.') : esc(a.how)}</span></li>`; };
+    return `<section class="box score"><h2>Your score: ${road + bonus} points</h2>
+      <p data-say>You ended the road with ${road} points. Achievements at the end added ${bonus} more.</p>
       <ul class="achs">${ACH.map(li).join('')}</ul>
       <p class="fine">Your teacher reads your travel code, not this score.</p></section>`;
   }
+
   function cerCard(sc, miss, ok) {
     return `<section class="box cer ${ok ? 'ok' : 'no'}"><h2>${ok ? 'Why this choice was sound' : 'What the evidence showed'}</h2>
       ${miss ? `<p class="miss" data-say>${fmt(miss)}</p>` : ''}
@@ -6291,12 +6348,12 @@ const RPG = (function () {
     toEt() { show('et', { part: 0, picked: null }); },
     rankMeet(el) {
       const id = S.scene, e = WORLD.maps[id].ents.find(x => x.id === el.dataset.id), gk = 'g_' + id + '.' + e.id; if (!e || S.flags[gk]) return;
-      S.flags[gk] = true; if (e.gift) { if (e.gift.silver) S.silver = Math.max(0, S.silver + e.gift.silver); if (e.gift.hearts) S.hearts = Math.min(E.MAX_HEARTS, S.hearts + e.gift.hearts); }
+      S.flags[gk] = true; E.award(S, 'rank_' + gk, 5, 'Met someone only your rank meets'); if (e.gift) { if (e.gift.silver) S.silver = Math.max(0, S.silver + e.gift.silver); if (e.gift.hearts) S.hearts = Math.min(E.MAX_HEARTS, S.hearts + e.gift.hearts); }
       save(); render(true);
     },
     silkBuy() { const pr = WORLD.silkPrice[S.scene], b = S.flags.bolts || 0; if (pr > 1 || b >= WORLD.silkBuy || S.silver < pr) return; S.silver -= pr; S.flags.bolts = b + 1; S.flags.boughtSilk = 1; save(); render(true); },
-    silkSell() { const pr = WORLD.silkPrice[S.scene], b = S.flags.bolts || 0; if (pr <= 1 || !b) return; S.silver += pr * b; S.flags.bolts = 0; S.flags.soldSilk = (S.flags.soldSilk || 0) + pr * b; if (pr >= 4) S.flags.soldWest = 1; save(); render(true); },
-    adopt() { if (!S.dog) { S.dog = { name: 'Bori', mood: 2 }; save(); render(true); } },
+    silkSell() { const pr = WORLD.silkPrice[S.scene], b = S.flags.bolts || 0; if (pr <= 1 || !b) return; S.silver += pr * b; S.flags.bolts = 0; S.flags.soldSilk = (S.flags.soldSilk || 0) + pr * b; if (pr >= 4) { S.flags.soldWest = 1; E.award(S, 'a_silk', 25, 'Achievement: Silk trader'); } save(); render(true); },
+    adopt() { if (!S.dog) { S.dog = { name: 'Bori', mood: 2 }; E.award(S, 'bori', 10, 'Bori joins you'); save(); render(true); } },
     etPick(el) {
       if (V.picked) return;
       const i = V.part || 0, opt = STORY.exitTicket.parts[i].options.find(o => o.id === el.dataset.c);

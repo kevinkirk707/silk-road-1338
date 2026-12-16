@@ -520,6 +520,7 @@ const RPG = (function () {
   /* a curiosity: a small hidden find. Four are real objects of the time, and one is a joke. */
   const EGGS = 5;
   function curiosity(id, e) {
+    if ((H.state().eggs || []).length + 1 >= EGGS) Engine.award(H.state(), 'a_eggs', 25, 'Achievement: Curious mind');
     const S = H.state(); S.eggs = S.eggs || [];
     if (S.eggs.includes(id)) return;
     S.eggs.push(id); H.changed(); Sfx.play('pick');
@@ -539,7 +540,7 @@ const RPG = (function () {
     if (e.stray) {
       Sfx.play('look');
       return say(['>A thin dog sniffs at your bag. It smells your bread.'], null, () => ask('Share your bread with the dog?', [
-        { label: 'Yes, share my bread.', run: () => { S.dog = { name: 'Bori', mood: 2 }; H.changed(); Sfx.play('pick');
+        { label: 'Yes, share my bread.', run: () => { S.dog = { name: 'Bori', mood: 2 }; Engine.award(S, 'bori', 10, 'Bori joins you'); H.changed(); Sfx.play('pick');
           W.ents = W.ents.filter(x => x !== e); W.statics = W.statics.filter(x => x.e !== e); delete W.byId[e.id];
           W.dog = { x: e.x, y: e.y, tx: e.x, ty: e.y, fx: e.x, fy: e.y, flip: false };
           say(['>The dog eats the bread and wags its whole body. You name him Bori. He follows you now.', '#Bori does well when you choose well. Careless choices make him tired.'], null, endDlg); } },
@@ -550,7 +551,7 @@ const RPG = (function () {
       const lines = (first ? ['#Only ' + (/^[aeiou]/i.test(STORY.roles[S.role].title) ? 'an ' : 'a ') + STORY.roles[S.role].title.toLowerCase() + ' meets this person. Your rank shapes your road.'] : []).concat(e.lines);
       return say(lines, e, () => {
         if (!first) return endDlg();
-        S.flags[gk] = true;
+        S.flags[gk] = true; Engine.award(S, 'rank_' + gk, 5, 'Met someone only your rank meets');
         if (e.gift) { if (e.gift.silver) S.silver = Math.max(0, S.silver + e.gift.silver); if (e.gift.hearts) S.hearts = Math.min(Engine.MAX_HEARTS, S.hearts + e.gift.hearts); Sfx.play(e.gift.silver < 0 ? 'wrong' : 'pick'); }
         H.changed();
         if (e.giftLine) return say([e.giftLine], null, endDlg);
@@ -633,7 +634,7 @@ const RPG = (function () {
   /* a sight: a real place or thing in the picture, with what is known about it and what the game changed */
   function showSight(e) {
     const S = H.state(), g = WORLD.sights[e.sight], h = World.heard(S, W.mapId);
-    if (!h['_s' + e.sight]) { h['_s' + e.sight] = 1; H.changed(); Sfx.play('pick'); }
+    if (!h['_s' + e.sight]) { h['_s' + e.sight] = 1; Engine.award(S, 'sight_' + e.sight, 3, 'New sight'); H.changed(); Sfx.play('pick'); }
     openOver('sight', `<article class="card sight"><p class="label">Look closer: a real place</p><canvas class="pic big" data-art="${esc(g.art)}" role="img" aria-label="${esc(g.name)}, drawn in pixels"></canvas>
       <h2 class="over-h" data-say>${esc(g.name)}</h2><p class="card-text" data-say>${H.fmt(g.text)}</p>
       <p class="fine" data-say>${H.fmt(g.where)}</p><p class="fine">Source: ${esc(g.src)}. The full list is in “What is real?”.</p></article>`, endDlg);
@@ -717,7 +718,8 @@ const RPG = (function () {
       ${srcs.length ? srcs.map(e => H.sourceCard(sc.sources[e.idx].id, sc.sources[e.idx].says)).join('') : `<p data-say>You have not matched a real source here yet.</p>`}
       <p class="label">Ledger</p>${ledgerHtml()}
       <p class="label">Curiosities</p><p data-say>${curioText()}</p>
-      <p class="label">Passport stamps</p>${stampsHtml(S)}`;
+      <p class="label">Passport stamps</p>${stampsHtml(S)}
+      <p class="label">How to earn points</p><ul class="ptsrules"><li><b>+10</b> a strong decision on your first try. <b>−5</b> a weak one.</li><li><b>+5</b> a source judged right. <b>−2</b> one judged wrong.</li><li><b>+5</b> a real source matched. <b>−2</b> a wrong match.</li><li><b>+5</b> new goods. <b>+15</b> a curiosity. <b>+3</b> a new sight card.</li><li><b>+10</b> Bori joins you. <b>+5</b> someone only your rank meets. <b>+25</b> some achievements.</li><li><b>−15</b> each life you lose.</li></ul><p class="fine">Your stamps are scored when you choose your way out of a place.</p>`;
   }
   /* ---------- silk trade ---------- */
   function silkBoard(e) {
@@ -730,7 +732,7 @@ const RPG = (function () {
         S.silver -= here; S.flags.bolts = b + 1; S.flags.boughtSilk = 1; H.changed(); Sfx.play('pick'); showGoal();
         say(['>You buy a bolt of silk and tie it onto your load.', `#You carry ${b + 1} extra ${b ? 'bolts' : 'bolt'}. Silk sells for much more in the west, but now you have less money for the road.`], null, endDlg); } });
       if (!east && b > 0) opts.push({ label: `Sell my ${b} ${b === 1 ? 'bolt' : 'bolts'} for ${here} each.`, run: () => {
-        S.silver += here * b; S.flags.bolts = 0; S.flags.soldSilk = (S.flags.soldSilk || 0) + here * b; if (here >= 4) S.flags.soldWest = 1; H.changed(); Sfx.play('right'); showGoal();
+        S.silver += here * b; S.flags.bolts = 0; S.flags.soldSilk = (S.flags.soldSilk || 0) + here * b; if (here >= 4) { S.flags.soldWest = 1; Engine.award(S, 'a_silk', 25, 'Achievement: Silk trader'); } H.changed(); Sfx.play('right'); showGoal();
         say([`>You sell your silk for ${here * b}.`, here >= 4 ? '#You bought cheap in the east and sold high in the west. That is how silk traders grew rich.' : '#You made a little. Farther west, silk sells for more.'], null, endDlg); } });
       if (!opts.length) {
         if (east && b >= WORLD.silkBuy) return say(['#Your camels cannot carry any more extra silk.'], null, endDlg);
@@ -754,7 +756,7 @@ const RPG = (function () {
     }
   }
   function spit(e) {
-    const S = H.state(); S.flags.spat = 1; H.changed(); Sfx.play('spit');
+    const S = H.state(); S.flags.spat = 1; Engine.award(S, 'spit', -1, 'A camel spat on you'); H.changed(); Sfx.play('spit');
     W.fxs.push({ k: 'spit', e, t: W.t, to: { x: W.p.x, y: W.p.y } });
     say(['>The camel spits at you! Camels spit when someone crowds them. Give them room.'], null, endDlg);
   }

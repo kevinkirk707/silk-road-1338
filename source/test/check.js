@@ -102,6 +102,10 @@ if (!sectionFails) ok(`${runs} journeys reach Constantinople; careless players d
 const dogRun = (pick) => { careless.n = {}; const s0 = E.newState(STORY, 'laborer', 0, 1); s0.dog = { name: 'Bori', mood: 2 }; const orig = E.newState; E.newState = () => s0; const r = journey('laborer', 'S', pick); E.newState = orig; return r.s.dog.mood; };
 const mc = dogRun(best), mx = dogRun(careless);
 mc === 3 && mx < 2 ? ok(`Bori ends happy (${mc}) with careful choices and tired (${mx}) with careless ones`) : fail(`Bori mood careful ${mc}, careless ${mx}`);
+// points: careful play scores far more than careless play, and points never go below zero
+const pb = E.points(journey('clerk', 'N', best).s), pc = E.points(journey('clerk', 'N', careless).s);
+pb >= 80 && pc < pb / 2 && pc >= 0 ? ok(`points: careful journey ${pb}, careless journey ${pc}`) : fail(`points careful ${pb}, careless ${pc}`);
+{ const t = E.newState(STORY, 'clerk', 0, 1); E.award(t, 'x', 10, 'test'); E.award(t, 'x', 10, 'test'); t.bonus === 10 ? ok('each bonus is given only once') : fail('a bonus was given twice'); }
 const pk = journey('merchant', 'N', best).s.picks || {};
 Object.keys(pk).length >= 7 ? ok('the engine remembers the choice that stood in each place, for callbacks') : fail('choices are not remembered');
 
