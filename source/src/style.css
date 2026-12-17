@@ -589,3 +589,12 @@ details.more > summary { cursor: pointer; }
 .over-in > .row:last-child { background: #000; border-top: 1px solid var(--line); padding-top: .55rem; }
 .rpg:not(.wide) .rpg-side.talking, .rpg:not(.wide) .rpg-side.menu { grid-template-rows: auto; }
 .rpg-over { padding-bottom: 0; } .over-in > .row:last-child { padding-bottom: .9rem; }
+
+/* immersion: arrival card, diary */
+.arrival { position: absolute; left: 50%; top: 22%; transform: translateX(-50%); text-align: center; pointer-events: none; padding: .6rem 1.6rem; background: radial-gradient(ellipse at center, rgba(0,0,0,.72) 0%, rgba(0,0,0,.5) 60%, rgba(0,0,0,0) 100%); animation: arrive 4.2s ease forwards; z-index: 3; }
+.ar-date { margin: 0; color: var(--date); letter-spacing: .2em; font-size: .78rem; text-transform: uppercase; }
+.ar-name { margin: .1rem 0; font-size: clamp(1.6rem, 4.5vw, 2.6rem); font-weight: 800; color: #fff; text-shadow: 0 0 10px var(--place), 0 2px 0 #000; letter-spacing: .06em; }
+.ar-now { margin: 0; font-size: .8rem; color: #ddd; }
+@keyframes arrive { 0% { opacity: 0; transform: translate(-50%, 8px); } 12% { opacity: 1; transform: translate(-50%, 0); } 78% { opacity: 1; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .arrival { animation: arrive-calm 4.2s linear forwards; } @keyframes arrive-calm { 0%, 85% { opacity: 1; } 100% { opacity: 0; } } }
+.diary { margin: .2rem 0 .8rem; padding-left: 1.2rem; } .diary li { margin: .3rem 0; } .diary b { color: var(--date); font-weight: 700; }

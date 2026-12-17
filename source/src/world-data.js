@@ -71,6 +71,19 @@ const WORLD = {
     when: `Ask yourself: is this news fresh, or is it old?`,
     else: `Ask yourself: can someone else back this up, or must you take one person's word?`
   },
+  /* things you overhear: [speaker id or null for a voice in the crowd, words] */
+  chatter: {
+    s1: [['rider2', `Make way! Make way for the khan's post!`], [null, `The khan's riders came in from the west last night.`], [null, `Paper notes only here. Keep your copper.`]],
+    s2: [['changer', `Silver for paper! Paper for silver!`], ['guard', `Show your pass at the gate.`], [null, `Caravans leave at dawn, before the heat.`]],
+    s3: [['supplier', `Water skins! You will need every one of them in the desert.`], [null, `The pilgrims are going up to the caves to pray.`]],
+    kashgar: [['fruit', `Dried apricots and melons, sweet as honey!`], [null, `Traders from India came in over the mountains today.`], ['homer', `Some of us sell here and turn back east.`]],
+    n2: [['furtrader', `Furs from the far north! Warm for the winter road!`], ['keeper', `Hot soup by the fire!`]],
+    n3: [['venetian', `The ships sail for Venice when the ice is gone.`], ['interp', `I speak Italian, Persian, and Turkic. Who needs me?`]],
+    p1: [['foodman', `Hot bread and yak butter!`]],
+    p2: [['sold1', `Keep your eyes on the hills. There has been fighting since the old khan died.`], ['master', `We leave at first light.`]],
+    p3: [['officer', `Every bale pays its tax!`], [null, `Greek, Italian, Persian. Every language is spoken in this port.`]]
+  },
+  towns: ['s1', 's2', 's3', 'kashgar', 'n2', 'n3', 'p2', 'p3'],
   silkPrice: { s1: 1, s2: 1, kashgar: 2, n2: 3, p2: 3, n3: 4, p3: 4 },
   silkBuy: 2,
   faithText: {

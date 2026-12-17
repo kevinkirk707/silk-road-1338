@@ -70,6 +70,12 @@ const Sfx = (function () {
     water() { tone(420, 0, .09, 'sine', .06, 900); noise(.03, .14, .018, 'bandpass', 1500); },
     fire() { for (let i = 0; i < 6; i++) noise(i * .06 + ((i * 37) % 5) * .008, .012, .05, 'highpass', 3200); noise(0, .4, .012, 'lowpass', 500); },
     creak() { growl(180, 140, 0, .28, .03, 6, 900); },
+    murmur() {   // a far-off crowd: a few soft, low voices
+      for (let i = 0; i < 5; i++) { const f = 130 + Math.random() * 120, a = i * .11 + Math.random() * .05; const o = ctx.createOscillator(), g = ctx.createGain(), bp = ctx.createBiquadFilter();
+        o.type = 'sawtooth'; o.frequency.setValueAtTime(f, ctx.currentTime + a); o.frequency.linearRampToValueAtTime(f * (Math.random() < .5 ? 1.08 : .93), ctx.currentTime + a + .09);
+        bp.type = 'bandpass'; bp.frequency.value = 700 + Math.random() * 500; bp.Q.value = 1.1; g.gain.setValueAtTime(.0001, ctx.currentTime + a); g.gain.exponentialRampToValueAtTime(.012, ctx.currentTime + a + .02); g.gain.exponentialRampToValueAtTime(.0001, ctx.currentTime + a + .1);
+        o.connect(bp); bp.connect(g); g.connect(fx); o.start(ctx.currentTime + a); o.stop(ctx.currentTime + a + .12); }
+    },
     bark() { growl(560, 400, 0, .09, .05, 40, 2400); growl(540, 380, .15, .09, .045, 40, 2400); },
     sniff() { for (let i = 0; i < 3; i++) noise(i * .08, .04, .02, 'highpass', 3200); },
     stomp() { for (const a of [0, .2]) { tone(70, a, .09, 'sine', .08, 48); noise(a, .06, .03, 'lowpass', 420); } },

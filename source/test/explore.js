@@ -7,7 +7,7 @@
    F resume from a travel code, then use the new things */
 const { chromium } = require('playwright'), path = require('path'), http = require('http'), fs = require('fs');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const srv = http.createServer((q, r) => { r.writeHead(200, { 'content-type': 'text/html' }); r.end(fs.readFileSync(path.join(__dirname, '..', 'build', 'index.html'))); }).listen(8770);
+const srv = http.createServer((q, r) => { r.writeHead(200, { 'content-type': 'text/html' }); r.end(fs.readFileSync(process.env.FILE || path.join(__dirname, '..', 'build', 'index.html'))); }).listen(8770);
 const URL = 'http://localhost:8770/index.html';
 const ONLY = process.env.ONLY || 'ABCDEF', want = k => ONLY.includes(k);
 const PLACES = ['s1', 's2', 's3', 's4', 's5', 'fork', 'n1', 'n2', 'n3', 'p1', 'p2', 'p3'];

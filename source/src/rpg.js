@@ -64,7 +64,9 @@ const RPG = (function () {
     el.root.addEventListener('click', onClick); el.canvas.addEventListener('click', onTap);
     el.root.addEventListener('pointerdown', onPad); el.root.addEventListener('pointerup', offPad); el.root.addEventListener('pointercancel', offPad);
     showGoal(); showIdle(); layout(); petCheck();
-    if (!S.pre) S.flags['v_' + STORY.scenes[S.scene].place] = 1;
+    const placeId = STORY.scenes[S.scene].place, firstVisit = !S.pre && !S.flags['v_' + placeId];
+    if (!S.pre) S.flags['v_' + placeId] = 1;
+    if (firstVisit) arrival(placeId, STORY.scenes[S.scene].date);
     { const cap = el.screen.querySelector('.soundcap'); if (cap) cap.hidden = true; }
     W.dog = S.dog && !S.pre ? { x: m.start.x, y: m.start.y, tx: m.start.x, ty: m.start.y, fx: m.start.x, fy: m.start.y, flip: false } : null;
     Sfx.ambient(m.look.weather === 'snow' ? 'cold' : m.rows.some(r => r.indexOf('~') >= 0) ? 'water' : (m.look.base === 'sand' || m.look.night) ? 'wind' : null);
@@ -121,7 +123,7 @@ const RPG = (function () {
   function frame(now) {
     if (!W) return;
     raf = requestAnimationFrame(frame);
-    const dt = Math.min(60, now - lastT); lastT = now; W.t += dt; faithTick();
+    const dt = Math.min(60, now - lastT); lastT = now; W.t += dt; faithTick(); chatterTick(); murmurTick();
     update(dt);
     // full speed while something moves; about 15 pictures a second while the place is still
     const lively = W.p.moving || W.path.length || W.keys.length || W.pad || (W.bump && W.t - W.bump.t < 200) || (W.pop && W.t - W.pop.t < 600) || (W.tap && W.t - W.tap.t < 460);
@@ -173,7 +175,7 @@ const RPG = (function () {
     if (W.dog) { const L = W.pet || p; W.dog.tx = L.x; W.dog.ty = L.y; if (L.x !== W.dog.x) W.dog.flip = L.x > W.dog.x; }
     if (W.pet) { W.pet.tx = p.x; W.pet.ty = p.y; if (p.x !== W.pet.x) W.pet.flip = p.x > W.pet.x; }
     p.tx = nx; p.ty = ny; p.moving = true; p.prog = W.carry || 0; W.carry = 0; W.bumps = 0; const gr = groundOf(nx, ny); Sfx.step(gr);
-    animalNear(nx, ny); dogSniff();
+    animalNear(nx, ny); dogSniff(); lookAtMe();
     if (gr === 'sand' || gr === 'snow') { W.prints.push({ x: p.x, y: p.y, dir: p.dir, t: W.t, k: W.prints.length % 2, gr }); if (W.prints.length > 40) W.prints.shift(); }
   }
   /* what the feet land on, for the sound of a step */
@@ -330,6 +332,7 @@ const RPG = (function () {
         for (let i = 0; i < 4; i++) { const bx = Math.round(x0 - i * 9 - (i % 2) * 3), by = Math.round(y0 + (i % 2) * 5 + i * 2), up = ((t / 160 + i) | 0) % 2; c.fillRect(bx, by, 1, 1); c.fillRect(bx - 2, by - up, 2, 1); c.fillRect(bx + 1, by - up, 2, 1); }
       }
     }
+    if (W.shout && t - W.shout.t < 3500 && !calm) { const e = W.shout.e, bx = e.x * T + 3, by = e.y * T - 14 - ((t / 400 | 0) % 2); c.fillStyle = '#ffffff'; c.fillRect(bx, by, 11, 7); c.fillRect(bx + 2, by + 7, 2, 2); c.fillStyle = '#20202a'; for (let i = 0; i < 3; i++) c.fillRect(bx + 2 + i * 3, by + 3, 1, 1); }
     // animals answer: a camel's groan, a horse's dust, a camel's spit
     W.fxs = W.fxs.filter(f => t - f.t < 1400);
     for (const f of W.fxs) {
@@ -597,7 +600,7 @@ const RPG = (function () {
     const S = H.state(), a = World.asked(S, W.mapId, e.id), rec = S.sortRec = S.sortRec || {};
     const list = Object.keys(e.asks).filter(q => a[q] && e.sway && e.sway[q] && !(sortKey(e, q) in rec));
     if (!list.length) return cb();
-    W.dlg = null; el.dlg.hidden = true;
+    W.dlg = null; showIdle();
     openOver('sort', '', () => {}, { bare: true, sort: { e, list, i: 0, miss: false, cb } });
     drawSort();
   }
@@ -753,6 +756,7 @@ const RPG = (function () {
       ${srcs.length ? srcs.map(e => H.sourceCard(sc.sources[e.idx].id, sc.sources[e.idx].says)).join('') : `<p data-say>You have not matched a real source here yet.</p>`}
       <p class="label">Ledger</p>${ledgerHtml()}
       <p class="label">Curiosities</p><p data-say>${curioText()}</p>
+      <p class="label">Your diary</p>${diaryHtml(S)}
       <p class="label">Passport stamps</p>${stampsHtml(S)}
       <p class="label">How to earn points</p><ul class="ptsrules"><li><b>+10</b> a strong decision on your first try. <b>−5</b> a weak one.</li><li><b>+5</b> a source judged right. <b>−2</b> one judged wrong.</li><li><b>+5</b> a real source matched. <b>−2</b> a wrong match.</li><li><b>+2</b> a fact sorted right. <b>−1</b> a fact sorted wrong.</li><li><b>+5</b> new goods. <b>+15</b> a curiosity. <b>+3</b> a new sight card.</li><li><b>+10</b> Bori joins you. <b>+5</b> someone only your rank meets. <b>+25</b> some achievements.</li><li><b>−15</b> each life you lose.</li></ul><p class="fine">Your stamps are scored when you choose your way out of a place.</p>`;
   }
@@ -809,10 +813,48 @@ const RPG = (function () {
     if (W.t < W.faithAt || W.dlg) return;
     W.faithAt = W.t + 45000; Sfx.play(f); caption(WORLD.faithText[f]);
   }
-  function caption(text) {
+  /* ---------- immersion ---------- */
+  function arrival(placeId, date) {
+    const P = STORY.places[placeId]; if (!P) return;
+    el.screen.querySelectorAll('.arrival').forEach(x => x.remove());
+    const a = document.createElement('div'); a.className = 'arrival'; a.setAttribute('role', 'status');
+    a.innerHTML = `<p class="ar-date">${esc(date || '')}</p><p class="ar-name">${esc(P.name)}</p><p class="ar-now">${P.say ? `Say it: ${esc(P.say)}. ` : ''}${P.now ? `Today: ${esc(P.now)}` : ''}</p>`;
+    el.screen.appendChild(a); setTimeout(() => a.remove(), 4200);
+  }
+  function chatterTick() {
+    const L = WORLD.chatter[W.mapId]; if (!L || H.state().pre) return;
+    if (W.chatAt === undefined) { W.chatAt = W.t + 5000; W.chatN = 0; }
+    if (W.t < W.chatAt || W.dlg || W.over || W.t < (W.capBusy || 0)) return;
+    W.chatAt = W.t + 16000 + Math.random() * 8000;
+    const [sp, text] = L[W.chatN++ % L.length], e = sp && W.byId[sp];
+    if (e) { W.shout = { e, t: W.t }; Sfx.voice(e.id, WORLD.cast[e.look], text.split(' ').length); }
+    caption(`${e ? e.name : 'A voice in the crowd'}: “${text}”`, '\u{1F4AC}');
+  }
+  function murmurTick() {
+    if (!WORLD.towns.includes(W.mapId) || H.state().pre || W.t < (W.murAt || 0)) return;
+    W.murAt = W.t + 2500 + Math.random() * 4000; Sfx.play('murmur');
+  }
+  /* people nearby turn to look at you; when you leave, they turn back */
+  function lookAtMe() {
+    const p = W.p;
+    for (const e of W.ents) {
+      if (e.kind !== 'npc') continue;
+      const dx = p.x - e.x, dy = p.y - e.y, near = Math.max(Math.abs(dx), Math.abs(dy)) <= 2;
+      e.dir = near ? (Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up')) : (e.face || 'down');
+    }
+  }
+  function diaryHtml(S) {
+    const order = Engine.COMMON.concat(S.route ? Engine.BRANCH[S.route] : []), rows = order.filter(id => (S.picks || {})[id]).map(id => {
+      const sc = STORY.scenes[id], ch = sc.choices.find(c => c.id === S.picks[id]);
+      return ch ? `<li data-say><b>${esc(sc.date)}, ${esc(STORY.places[sc.place].name)}.</b> ${H.fmt(ch.text)}</li>` : '';
+    }).join('');
+    return rows ? `<ol class="diary">${rows}</ol>` : `<p class="fine" data-say>Your diary is empty. Each choice you make on the road will be written here.</p>`;
+  }
+  function caption(text, icon) {
+    if (W) W.capBusy = W.t + 6000;
     let c = el.screen.querySelector('.soundcap');
     if (!c) { c = document.createElement('div'); c.className = 'soundcap'; c.setAttribute('role', 'status'); el.screen.appendChild(c); }
-    c.classList.toggle('small', el.screen.clientHeight < 300); c.textContent = '♪ ' + text; c.hidden = false; clearTimeout(capT); capT = setTimeout(() => { c.hidden = true; }, 5500);
+    c.classList.toggle('small', el.screen.clientHeight < 300); c.textContent = (icon || '♪') + ' ' + text; c.hidden = false; clearTimeout(capT); capT = setTimeout(() => { c.hidden = true; }, 5500);
   }
   let capT = 0;
   /* ---------- passport stamps ---------- */
@@ -964,6 +1006,8 @@ const RPG = (function () {
   const test = {
     state: () => H && H.state(),
     faith() { W.faithAt = 0; },
+    chatter() { W.chatAt = 0; W.capBusy = 0; W.dlg = null; },
+    ent: id => W && W.byId[id],
     sorting: () => W && W.over && W.over.sort ? { left: W.over.sort.list.length - W.over.sort.i, miss: W.over.sort.miss } : null,
     animals(on) { W.forceAnimals = !!on; W.annoy = 0; },
     fx: () => W && { fxs: W.fxs.map(f => f.k), dog: !!W.dog, dogFx: W.dogFx ? W.dogFx.k : null, month: W.month },

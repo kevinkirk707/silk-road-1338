@@ -597,6 +597,15 @@ details.more > summary { cursor: pointer; }
 .over-in > .row:last-child { background: #000; border-top: 1px solid var(--line); padding-top: .55rem; }
 .rpg:not(.wide) .rpg-side.talking, .rpg:not(.wide) .rpg-side.menu { grid-template-rows: auto; }
 .rpg-over { padding-bottom: 0; } .over-in > .row:last-child { padding-bottom: .9rem; }
+
+/* immersion: arrival card, diary */
+.arrival { position: absolute; left: 50%; top: 22%; transform: translateX(-50%); text-align: center; pointer-events: none; padding: .6rem 1.6rem; background: radial-gradient(ellipse at center, rgba(0,0,0,.72) 0%, rgba(0,0,0,.5) 60%, rgba(0,0,0,0) 100%); animation: arrive 4.2s ease forwards; z-index: 3; }
+.ar-date { margin: 0; color: var(--date); letter-spacing: .2em; font-size: .78rem; text-transform: uppercase; }
+.ar-name { margin: .1rem 0; font-size: clamp(1.6rem, 4.5vw, 2.6rem); font-weight: 800; color: #fff; text-shadow: 0 0 10px var(--place), 0 2px 0 #000; letter-spacing: .06em; }
+.ar-now { margin: 0; font-size: .8rem; color: #ddd; }
+@keyframes arrive { 0% { opacity: 0; transform: translate(-50%, 8px); } 12% { opacity: 1; transform: translate(-50%, 0); } 78% { opacity: 1; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .arrival { animation: arrive-calm 4.2s linear forwards; } @keyframes arrive-calm { 0%, 85% { opacity: 1; } 100% { opacity: 0; } } }
+.diary { margin: .2rem 0 .8rem; padding-left: 1.2rem; } .diary li { margin: .3rem 0; } .diary b { color: var(--date); font-weight: 700; }
 </style>
 </head>
 <body>
@@ -1854,6 +1863,19 @@ const WORLD = {
     when: `Ask yourself: is this news fresh, or is it old?`,
     else: `Ask yourself: can someone else back this up, or must you take one person's word?`
   },
+  /* things you overhear: [speaker id or null for a voice in the crowd, words] */
+  chatter: {
+    s1: [['rider2', `Make way! Make way for the khan's post!`], [null, `The khan's riders came in from the west last night.`], [null, `Paper notes only here. Keep your copper.`]],
+    s2: [['changer', `Silver for paper! Paper for silver!`], ['guard', `Show your pass at the gate.`], [null, `Caravans leave at dawn, before the heat.`]],
+    s3: [['supplier', `Water skins! You will need every one of them in the desert.`], [null, `The pilgrims are going up to the caves to pray.`]],
+    kashgar: [['fruit', `Dried apricots and melons, sweet as honey!`], [null, `Traders from India came in over the mountains today.`], ['homer', `Some of us sell here and turn back east.`]],
+    n2: [['furtrader', `Furs from the far north! Warm for the winter road!`], ['keeper', `Hot soup by the fire!`]],
+    n3: [['venetian', `The ships sail for Venice when the ice is gone.`], ['interp', `I speak Italian, Persian, and Turkic. Who needs me?`]],
+    p1: [['foodman', `Hot bread and yak butter!`]],
+    p2: [['sold1', `Keep your eyes on the hills. There has been fighting since the old khan died.`], ['master', `We leave at first light.`]],
+    p3: [['officer', `Every bale pays its tax!`], [null, `Greek, Italian, Persian. Every language is spoken in this port.`]]
+  },
+  towns: ['s1', 's2', 's3', 'kashgar', 'n2', 'n3', 'p2', 'p3'],
   silkPrice: { s1: 1, s2: 1, kashgar: 2, n2: 3, p2: 3, n3: 4, p3: 4 },
   silkBuy: 2,
   faithText: {
@@ -3002,6 +3024,7 @@ const World = (function () {
     for (const [k, v] of Object.entries(world.help)) yield ['help.' + k, v, 'prose'];
     for (const k of ['locked', 'talkFirst', 'readyLine', 'askFirst', 'pre', 'wrongMatch']) yield [k, world[k], 'prose'];
     for (const [k, t] of Object.entries(world.sortHint || {})) yield ['sortHint.' + k, t, 'prose'];
+    for (const [m, L] of Object.entries(world.chatter || {})) for (const [i, [, t]] of L.entries()) yield [`chatter.${m}.${i}`, t, 'prose'];
     for (const [k, t] of Object.entries(world.faithText || {})) yield ['faithText.' + k, t, 'prose'];
     for (const k of Object.keys(world.judge.q)) { yield ['judge.q.' + k, world.judge.q[k], 'ask']; yield ['judge.yes.' + k, world.judge.yes[k], 'prose']; yield ['judge.no.' + k, world.judge.no[k], 'prose']; }
     for (const [id, c] of Object.entries(world.cards)) { yield [`cards.${id}.name`, c.name, 'name']; yield [`cards.${id}.text`, c.text, 'prose']; }
@@ -3058,6 +3081,7 @@ const World = (function () {
   function validate(world, story, engine, art) {
     const errs = [], info = { maps: 0, people: 0, things: 0, gates: 0, lines: 0, advisers: 0, sources: 0 }, usedCards = new Set();
     const known = '.,~#^TDdf*=+g';
+    for (const [mid, L] of Object.entries(world.chatter || {})) for (const [sp] of L) if (sp && !world.maps[mid].ents.some(e => e.id === sp)) errs.push(`chatter in ${mid}: nobody called ${sp} is there`);
     for (const [mid, m] of Object.entries(world.maps)) for (const e of m.ents.filter(e => e.claim)) for (const q of Object.keys(e.asks)) if (!e.sway || ![1, -1].includes(e.sway[q])) errs.push(`${mid}.${e.id}: the answer to ${q} has no sorting direction`);
     const decisions = Object.keys(story.scenes).filter(id => story.scenes[id].type === 'decision');
     for (const id of decisions) if (!world.maps[id]) errs.push(`decision ${id} has no place to walk`);
@@ -4347,6 +4371,12 @@ const Sfx = (function () {
     water() { tone(420, 0, .09, 'sine', .06, 900); noise(.03, .14, .018, 'bandpass', 1500); },
     fire() { for (let i = 0; i < 6; i++) noise(i * .06 + ((i * 37) % 5) * .008, .012, .05, 'highpass', 3200); noise(0, .4, .012, 'lowpass', 500); },
     creak() { growl(180, 140, 0, .28, .03, 6, 900); },
+    murmur() {   // a far-off crowd: a few soft, low voices
+      for (let i = 0; i < 5; i++) { const f = 130 + Math.random() * 120, a = i * .11 + Math.random() * .05; const o = ctx.createOscillator(), g = ctx.createGain(), bp = ctx.createBiquadFilter();
+        o.type = 'sawtooth'; o.frequency.setValueAtTime(f, ctx.currentTime + a); o.frequency.linearRampToValueAtTime(f * (Math.random() < .5 ? 1.08 : .93), ctx.currentTime + a + .09);
+        bp.type = 'bandpass'; bp.frequency.value = 700 + Math.random() * 500; bp.Q.value = 1.1; g.gain.setValueAtTime(.0001, ctx.currentTime + a); g.gain.exponentialRampToValueAtTime(.012, ctx.currentTime + a + .02); g.gain.exponentialRampToValueAtTime(.0001, ctx.currentTime + a + .1);
+        o.connect(bp); bp.connect(g); g.connect(fx); o.start(ctx.currentTime + a); o.stop(ctx.currentTime + a + .12); }
+    },
     bark() { growl(560, 400, 0, .09, .05, 40, 2400); growl(540, 380, .15, .09, .045, 40, 2400); },
     sniff() { for (let i = 0; i < 3; i++) noise(i * .08, .04, .02, 'highpass', 3200); },
     stomp() { for (const a of [0, .2]) { tone(70, a, .09, 'sine', .08, 48); noise(a, .06, .03, 'lowpass', 420); } },
@@ -4680,7 +4710,9 @@ const RPG = (function () {
     el.root.addEventListener('click', onClick); el.canvas.addEventListener('click', onTap);
     el.root.addEventListener('pointerdown', onPad); el.root.addEventListener('pointerup', offPad); el.root.addEventListener('pointercancel', offPad);
     showGoal(); showIdle(); layout(); petCheck();
-    if (!S.pre) S.flags['v_' + STORY.scenes[S.scene].place] = 1;
+    const placeId = STORY.scenes[S.scene].place, firstVisit = !S.pre && !S.flags['v_' + placeId];
+    if (!S.pre) S.flags['v_' + placeId] = 1;
+    if (firstVisit) arrival(placeId, STORY.scenes[S.scene].date);
     { const cap = el.screen.querySelector('.soundcap'); if (cap) cap.hidden = true; }
     W.dog = S.dog && !S.pre ? { x: m.start.x, y: m.start.y, tx: m.start.x, ty: m.start.y, fx: m.start.x, fy: m.start.y, flip: false } : null;
     Sfx.ambient(m.look.weather === 'snow' ? 'cold' : m.rows.some(r => r.indexOf('~') >= 0) ? 'water' : (m.look.base === 'sand' || m.look.night) ? 'wind' : null);
@@ -4737,7 +4769,7 @@ const RPG = (function () {
   function frame(now) {
     if (!W) return;
     raf = requestAnimationFrame(frame);
-    const dt = Math.min(60, now - lastT); lastT = now; W.t += dt; faithTick();
+    const dt = Math.min(60, now - lastT); lastT = now; W.t += dt; faithTick(); chatterTick(); murmurTick();
     update(dt);
     // full speed while something moves; about 15 pictures a second while the place is still
     const lively = W.p.moving || W.path.length || W.keys.length || W.pad || (W.bump && W.t - W.bump.t < 200) || (W.pop && W.t - W.pop.t < 600) || (W.tap && W.t - W.tap.t < 460);
@@ -4789,7 +4821,7 @@ const RPG = (function () {
     if (W.dog) { const L = W.pet || p; W.dog.tx = L.x; W.dog.ty = L.y; if (L.x !== W.dog.x) W.dog.flip = L.x > W.dog.x; }
     if (W.pet) { W.pet.tx = p.x; W.pet.ty = p.y; if (p.x !== W.pet.x) W.pet.flip = p.x > W.pet.x; }
     p.tx = nx; p.ty = ny; p.moving = true; p.prog = W.carry || 0; W.carry = 0; W.bumps = 0; const gr = groundOf(nx, ny); Sfx.step(gr);
-    animalNear(nx, ny); dogSniff();
+    animalNear(nx, ny); dogSniff(); lookAtMe();
     if (gr === 'sand' || gr === 'snow') { W.prints.push({ x: p.x, y: p.y, dir: p.dir, t: W.t, k: W.prints.length % 2, gr }); if (W.prints.length > 40) W.prints.shift(); }
   }
   /* what the feet land on, for the sound of a step */
@@ -4946,6 +4978,7 @@ const RPG = (function () {
         for (let i = 0; i < 4; i++) { const bx = Math.round(x0 - i * 9 - (i % 2) * 3), by = Math.round(y0 + (i % 2) * 5 + i * 2), up = ((t / 160 + i) | 0) % 2; c.fillRect(bx, by, 1, 1); c.fillRect(bx - 2, by - up, 2, 1); c.fillRect(bx + 1, by - up, 2, 1); }
       }
     }
+    if (W.shout && t - W.shout.t < 3500 && !calm) { const e = W.shout.e, bx = e.x * T + 3, by = e.y * T - 14 - ((t / 400 | 0) % 2); c.fillStyle = '#ffffff'; c.fillRect(bx, by, 11, 7); c.fillRect(bx + 2, by + 7, 2, 2); c.fillStyle = '#20202a'; for (let i = 0; i < 3; i++) c.fillRect(bx + 2 + i * 3, by + 3, 1, 1); }
     // animals answer: a camel's groan, a horse's dust, a camel's spit
     W.fxs = W.fxs.filter(f => t - f.t < 1400);
     for (const f of W.fxs) {
@@ -5213,7 +5246,7 @@ const RPG = (function () {
     const S = H.state(), a = World.asked(S, W.mapId, e.id), rec = S.sortRec = S.sortRec || {};
     const list = Object.keys(e.asks).filter(q => a[q] && e.sway && e.sway[q] && !(sortKey(e, q) in rec));
     if (!list.length) return cb();
-    W.dlg = null; el.dlg.hidden = true;
+    W.dlg = null; showIdle();
     openOver('sort', '', () => {}, { bare: true, sort: { e, list, i: 0, miss: false, cb } });
     drawSort();
   }
@@ -5369,6 +5402,7 @@ const RPG = (function () {
       ${srcs.length ? srcs.map(e => H.sourceCard(sc.sources[e.idx].id, sc.sources[e.idx].says)).join('') : `<p data-say>You have not matched a real source here yet.</p>`}
       <p class="label">Ledger</p>${ledgerHtml()}
       <p class="label">Curiosities</p><p data-say>${curioText()}</p>
+      <p class="label">Your diary</p>${diaryHtml(S)}
       <p class="label">Passport stamps</p>${stampsHtml(S)}
       <p class="label">How to earn points</p><ul class="ptsrules"><li><b>+10</b> a strong decision on your first try. <b>−5</b> a weak one.</li><li><b>+5</b> a source judged right. <b>−2</b> one judged wrong.</li><li><b>+5</b> a real source matched. <b>−2</b> a wrong match.</li><li><b>+2</b> a fact sorted right. <b>−1</b> a fact sorted wrong.</li><li><b>+5</b> new goods. <b>+15</b> a curiosity. <b>+3</b> a new sight card.</li><li><b>+10</b> Bori joins you. <b>+5</b> someone only your rank meets. <b>+25</b> some achievements.</li><li><b>−15</b> each life you lose.</li></ul><p class="fine">Your stamps are scored when you choose your way out of a place.</p>`;
   }
@@ -5425,10 +5459,48 @@ const RPG = (function () {
     if (W.t < W.faithAt || W.dlg) return;
     W.faithAt = W.t + 45000; Sfx.play(f); caption(WORLD.faithText[f]);
   }
-  function caption(text) {
+  /* ---------- immersion ---------- */
+  function arrival(placeId, date) {
+    const P = STORY.places[placeId]; if (!P) return;
+    el.screen.querySelectorAll('.arrival').forEach(x => x.remove());
+    const a = document.createElement('div'); a.className = 'arrival'; a.setAttribute('role', 'status');
+    a.innerHTML = `<p class="ar-date">${esc(date || '')}</p><p class="ar-name">${esc(P.name)}</p><p class="ar-now">${P.say ? `Say it: ${esc(P.say)}. ` : ''}${P.now ? `Today: ${esc(P.now)}` : ''}</p>`;
+    el.screen.appendChild(a); setTimeout(() => a.remove(), 4200);
+  }
+  function chatterTick() {
+    const L = WORLD.chatter[W.mapId]; if (!L || H.state().pre) return;
+    if (W.chatAt === undefined) { W.chatAt = W.t + 5000; W.chatN = 0; }
+    if (W.t < W.chatAt || W.dlg || W.over || W.t < (W.capBusy || 0)) return;
+    W.chatAt = W.t + 16000 + Math.random() * 8000;
+    const [sp, text] = L[W.chatN++ % L.length], e = sp && W.byId[sp];
+    if (e) { W.shout = { e, t: W.t }; Sfx.voice(e.id, WORLD.cast[e.look], text.split(' ').length); }
+    caption(`${e ? e.name : 'A voice in the crowd'}: “${text}”`, '\u{1F4AC}');
+  }
+  function murmurTick() {
+    if (!WORLD.towns.includes(W.mapId) || H.state().pre || W.t < (W.murAt || 0)) return;
+    W.murAt = W.t + 2500 + Math.random() * 4000; Sfx.play('murmur');
+  }
+  /* people nearby turn to look at you; when you leave, they turn back */
+  function lookAtMe() {
+    const p = W.p;
+    for (const e of W.ents) {
+      if (e.kind !== 'npc') continue;
+      const dx = p.x - e.x, dy = p.y - e.y, near = Math.max(Math.abs(dx), Math.abs(dy)) <= 2;
+      e.dir = near ? (Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up')) : (e.face || 'down');
+    }
+  }
+  function diaryHtml(S) {
+    const order = Engine.COMMON.concat(S.route ? Engine.BRANCH[S.route] : []), rows = order.filter(id => (S.picks || {})[id]).map(id => {
+      const sc = STORY.scenes[id], ch = sc.choices.find(c => c.id === S.picks[id]);
+      return ch ? `<li data-say><b>${esc(sc.date)}, ${esc(STORY.places[sc.place].name)}.</b> ${H.fmt(ch.text)}</li>` : '';
+    }).join('');
+    return rows ? `<ol class="diary">${rows}</ol>` : `<p class="fine" data-say>Your diary is empty. Each choice you make on the road will be written here.</p>`;
+  }
+  function caption(text, icon) {
+    if (W) W.capBusy = W.t + 6000;
     let c = el.screen.querySelector('.soundcap');
     if (!c) { c = document.createElement('div'); c.className = 'soundcap'; c.setAttribute('role', 'status'); el.screen.appendChild(c); }
-    c.classList.toggle('small', el.screen.clientHeight < 300); c.textContent = '♪ ' + text; c.hidden = false; clearTimeout(capT); capT = setTimeout(() => { c.hidden = true; }, 5500);
+    c.classList.toggle('small', el.screen.clientHeight < 300); c.textContent = (icon || '♪') + ' ' + text; c.hidden = false; clearTimeout(capT); capT = setTimeout(() => { c.hidden = true; }, 5500);
   }
   let capT = 0;
   /* ---------- passport stamps ---------- */
@@ -5580,6 +5652,8 @@ const RPG = (function () {
   const test = {
     state: () => H && H.state(),
     faith() { W.faithAt = 0; },
+    chatter() { W.chatAt = 0; W.capBusy = 0; W.dlg = null; },
+    ent: id => W && W.byId[id],
     sorting: () => W && W.over && W.over.sort ? { left: W.over.sort.list.length - W.over.sort.i, miss: W.over.sort.miss } : null,
     animals(on) { W.forceAnimals = !!on; W.annoy = 0; },
     fx: () => W && { fxs: W.fxs.map(f => f.k), dog: !!W.dog, dogFx: W.dogFx ? W.dogFx.k : null, month: W.month },

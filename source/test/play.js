@@ -98,11 +98,25 @@ const URL = 'http://localhost:8765/index.html';
   ok((await p.evaluate(() => RPG.test.sorting().left)) === 0 && /Fact sorted right/.test(await popTxt()), 'right sorts move into the More believable pile and earn points');
   await p.screenshot({ path: path.join(__dirname, '..', 'build', 'r10-sorted.png') });
   await p.keyboard.press('Enter'); await sleep(450);
-  ok(/Do you trust this source/.test(await dlgT()), 'after sorting, the usual trust or doubt stamp comes next'); await clear();
+  ok(/Do you trust this source/.test(await dlgT()) && await p.evaluate(() => { const d = document.querySelector('#rpg-dlg'); return !d.hidden && d.offsetHeight > 0; }), 'after sorting, the usual trust or doubt stamp comes next, and it is visible'); await clear();
   await p.evaluate(() => RPG.test.go('qutlugh')); await sleep(400); await toMenu();
   await p.click(`#rpg-dlg [data-rpg="opt"][data-i="${await optIdx(/Stamp this source|Change my stamp/)}"]`); await sleep(400);
   ok(!(await p.evaluate(() => RPG.test.sorting())) && /Do you trust this source/.test(await dlgT()), 'sorted facts are not sorted twice'); await clear();
   ok(errs.length === 0, 'no page errors in the sorting game' + (errs.length ? ' BUT ' + errs[0] : ''));
+  // ---------- immersion pass ----------
+  await p.evaluate(() => { const S = RPG.test.state(); S.route = 'N'; delete S.flags.v_issykkul; Engine.enter(STORY, S, 'n1'); document.querySelector('[data-act="mode"]').click(); document.querySelector('[data-act="mode"]').click(); }); await sleep(450);
+  ok(/Lake Issyk-Kul/i.test(await p.evaluate(() => (document.querySelector('#rpg-screen .arrival') || {}).innerText || '')), 'arriving somewhere new shows the place name and date over the picture');
+  await sleep(4500); await clear();
+  ok(!(await p.evaluate(() => document.querySelector('#rpg-screen .arrival'))), 'the arrival card fades away by itself');
+  await p.evaluate(() => { const S = RPG.test.state(); Engine.enter(STORY, S, 'kashgar' in STORY.scenes ? 'kashgar' : 'fork'); document.querySelector('[data-act="mode"]').click(); document.querySelector('[data-act="mode"]').click(); }); await sleep(500); await clear();
+  await p.evaluate(() => RPG.test.chatter()); await sleep(400);
+  ok(/spice seller: “Dried apricots/i.test(await p.evaluate(() => (document.querySelector('.soundcap') || {}).innerText || '')), 'in Kashgar you overhear the spice seller, with the words shown as a caption');
+  await p.evaluate(() => RPG.test.go('fruit')); await sleep(300); await clear();
+  ok(await p.evaluate(() => { const i = RPG.test.info(), e = RPG.test.ent('fruit'), dx = i.x - e.x, dy = i.y - e.y; const want = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up'); return e.dir === want; }), 'the spice seller turns to look at you when you come close');
+  await p.evaluate(() => { RPG.test.state().picks = Object.assign({}, RPG.test.state().picks, { s1: 'a' }); }); await p.keyboard.press('j'); await sleep(300);
+  ok(/Your diary/i.test(await p.evaluate(() => document.querySelector('#rpg-over').innerText)) && /March 1338 CE, Khanbaliq/.test(await p.evaluate(() => document.querySelector('#rpg-over').innerText)), 'the journal keeps a diary of each choice, with place and date'); await clear();
+  ok(errs.length === 0, 'no page errors with arrival cards, chatter, and the diary' + (errs.length ? ' BUT ' + errs[0] : ''));
+  await p.evaluate(() => { const S = RPG.test.state(); Engine.enter(STORY, S, 's3'); document.querySelector('[data-act="mode"]').click(); document.querySelector('[data-act="mode"]').click(); }); await sleep(500); await clear();
   // ---------- revision 8 ----------
   const KEY = { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight' }, BACKK = { up: 'ArrowDown', down: 'ArrowUp', left: 'ArrowRight', right: 'ArrowLeft' };
   const goMap = async (id, route) => { await p.evaluate(([id, r]) => { const S = RPG.test.state(); if (r) S.route = r; Engine.enter(STORY, S, id); document.querySelector('[data-act="mode"]').click(); document.querySelector('[data-act="mode"]').click(); }, [id, route]); await sleep(500); await clear(); };
