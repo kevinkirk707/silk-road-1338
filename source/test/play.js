@@ -44,7 +44,7 @@ const URL = 'http://localhost:8765/index.html';
   // ---------- revision 7 ----------
   await p.evaluate(() => { const S = RPG.test.state(); S.role = 'laborer'; S.route = null; Engine.enter(STORY, S, 's1'); document.querySelector('[data-act="mode"]').click(); document.querySelector('[data-act="mode"]').click(); }); await sleep(500); await clear();
   const goal = await p.evaluate(() => document.querySelector('#rpg-goal').innerText);
-  ok(/west/i.test(goal) && /Constantinople/.test(goal) && /stop 1 of 9/.test(goal), 'the goal panel shows the whole journey west: stop 1 of 9, Khanbaliq');
+  ok(/west/i.test(goal) && /Constantinople/.test(goal) && /stop 1 of 9/i.test(goal), 'the goal panel shows the whole journey west: stop 1 of 9, Khanbaliq');
   ok(await p.evaluate(() => { const b = document.querySelector('.readybar'); return !b || b.hidden; }), 'the ready banner stays hidden until every source is judged');
   await p.evaluate(() => RPG.test.solve()); await sleep(400);
   ok(await p.evaluate(() => { const b = document.querySelector('.readybar'); return b && !b.hidden && /glowing exit/.test(b.innerText); }), 'once every source is judged, a banner says to walk into a glowing exit');
@@ -209,7 +209,7 @@ const URL = 'http://localhost:8765/index.html';
   ok(north.marks >= 1, 'the map marks the place where you lost a life with a red X');
   ok(/Your passport/i.test(north.final || ''), 'the ending shows your passport stamps');
   ok(/Bori the dog/i.test(north.final || '') && /A friend you missed/i.test(south.final || ''), 'the ending tells what happened to Bori, or that you missed him');
-  ok(/Earned\./.test(north.final || '') && /Find all 5 curiosities/.test(north.final || ''), 'earned achievements say so, and locked ones say how to earn them');
+  ok(/Earned\./.test(north.final || '') && /still locked \(\d+\)/i.test(north.final || ''), 'earned achievements say so, and locked ones say how to earn them');
   ok(/Constantinople/.test(south.end), 'the south road plays through to Constantinople' + (south.end && !/Constantinople/.test(south.end) ? ' BUT ' + south.end : ''));
   const codes = north.codes.concat(south.codes).filter(Boolean);
   ok(codes.length >= 8 && codes.every(c => /^[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}$/.test(c)), `every stop card shows a travel code (${codes.length} codes on two journeys)`);

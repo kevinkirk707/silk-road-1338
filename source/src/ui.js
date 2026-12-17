@@ -189,10 +189,9 @@
     hud.innerHTML = `
       <button type="button" class="hud-role" data-act="panel" data-p="role">${esc(role().title)}</button>
       <span class="hud-item"><span class="k wide">Strength</span><span class="hearts" role="img" aria-label="Strength ${S.hearts} of ${E.MAX_HEARTS}">${hearts}</span></span>
-      <span class="hud-item"><span class="k">${moneyWord()}</span><span class="num">${S.silver}</span></span>
+      <span class="hud-item"><span class="k"><span class="wide">${moneyWord()}</span><span class="narrow">${moneyWord() === 'Silver' ? 'Silver' : 'Notes'}</span></span><span class="num">${S.silver}</span></span>
       <span class="hud-item hud-pts"><span class="k">Points</span><span class="num" id="hud-pts">${E.points(S)}</span></span>
-      <span class="hud-item"><span class="k"><span class="wide">Lives lost</span><span class="narrow">Lost</span></span><span class="num">${S.deaths}</span></span>
-      <span class="hud-item goods"><span class="k">Goods</span><span class="num">${(S.cards || []).length + (S.cards0 || 0)}/${Object.keys(WORLD.cards).length}</span></span>`;
+`;
     popPoints();
   }
   /* points: show every gain and loss as it happens */
@@ -208,6 +207,7 @@
     if (!pops.length) return;
     let box = document.querySelector('.pts-pops'); if (!box) { box = document.createElement('div'); box.className = 'pts-pops'; box.setAttribute('role', 'status'); document.body.appendChild(box); }
     const anchor = document.querySelector('#hud-pts'); if (anchor) { const r = anchor.getBoundingClientRect(); box.style.left = Math.round(r.left + r.width / 2) + 'px'; box.style.top = Math.round(r.bottom + 6) + 'px'; }
+    if (pops.length > 2) { const tot = pops.reduce((a, x) => a + x[0], 0); pops.splice(0, pops.length, [tot, pops.map(([n, w]) => (n >= 0 ? '+' : '−') + Math.abs(n) + ' ' + w).join(', ')]); }
     for (const [n, why] of pops) {
       const p = document.createElement('div'); p.className = 'pts-pop ' + (n >= 0 ? 'up' : 'down');
       p.innerHTML = `<b>${n >= 0 ? '+' : '−'}${Math.abs(n)}</b> ${esc(why)}`; box.appendChild(p);
@@ -337,7 +337,8 @@
     const li = a => { const on = live(a) || endGot.includes(a); return `<li class="ach ${on ? 'on' : 'off'}"><span class="ach-pts">+${a.pts}</span><b>${esc(a.name)}.</b> <span data-say>${on ? (a.live ? 'Earned on the road.' : 'Earned.') : esc(a.how)}</span></li>`; };
     return `<section class="box score"><h2>Your score: ${road + bonus} points</h2>
       <p data-say>You ended the road with ${road} points. Achievements at the end added ${bonus} more.</p>
-      <ul class="achs">${ACH.map(li).join('')}</ul>
+      <ul class="achs">${ACH.filter(a => live(a) || endGot.includes(a)).map(li).join('') || '<li class="ach off">No achievements yet.</li>'}</ul>
+      ${ACH.some(a => !(live(a) || endGot.includes(a))) ? `<details class="more"><summary>Achievements still locked (${ACH.filter(a => !(live(a) || endGot.includes(a))).length})</summary><ul class="achs">${ACH.filter(a => !(live(a) || endGot.includes(a))).map(li).join('')}</ul></details>` : ''}
       <p class="fine">Your teacher reads your travel code, not this score.</p></section>`;
   }
 
@@ -535,7 +536,7 @@
         ${S.dog ? `<p class="bori-line" data-say>Bori whines and licks your hand. He will wait with you at the start of this place.</p>` : ''}
         ${whyBox(o, sc, ch, sound)}
         ${cerCard(sc, (o.review || []).some(x => x.g === 0) ? null : miss, sound)}
-        ${reviewHtml(o.review, true)}
+        ${o.review && o.review.length ? `<details class="more"><summary>Your stamps, opened</summary>${reviewHtml(o.review, true)}</details>` : ''}
         ${realBox({ text: f.real, source: f.source, source2: f.source2, sourceText: f.sourceText })}
         <div class="chips"><span class="chip minus">Lives lost: ${S.deaths}</span><span class="chip">Fates found: ${allFates.length} of ${Object.keys(STORY.fates).length}</span></div>
         <div class="row"><button type="button" class="btn warn" data-act="retry">Try this place again</button><button type="button" class="btn quiet" data-act="panel" data-p="fates">See your fates</button></div>`;
@@ -578,10 +579,11 @@
         ${scoreBox(code)}
         <section class="box"><h2>Your passport</h2>${RPG.stampsHtml(S)}</section>
         ${statLine(` · ${S.route === 'N' ? 'North road' : S.route === 'S' ? 'South road' : 'To Kashgar'}`)}
+        <details class="more"><summary>Your decisions and exit ticket</summary>
         <h2 class="label">Decisions, first try</h2>
         <div class="scroll"><table><tbody>${rows}</tbody></table></div>
         <h2 class="label" style="margin-top:1.2rem">Exit ticket</h2>
-        <div class="scroll"><table><tbody>${etRow}</tbody></table></div>
+        <div class="scroll"><table><tbody>${etRow}</tbody></table></div></details>
         </section>
         <section class="box"><h2 style="color:var(--prompt)">On paper</h2><p data-say>${esc(STORY.meta.paperPrompt)}</p>
           <p class="cite-line">Words to use: ${Object.values(STORY.glossary).filter(g => g.star).map(g => esc(g.term)).join(', ')}. Your evidence is in “What is real?” below.</p></section>

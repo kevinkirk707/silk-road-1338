@@ -31,7 +31,7 @@ const RPG = (function () {
         <div class="rpg-dlg" id="rpg-dlg" aria-live="polite"></div>
         <nav class="rpg-menu" aria-label="Tools for this place">
           <button type="button" class="tool" data-rpg="journal">Journal <kbd>J</kbd></button>
-          <button type="button" class="tool" data-rpg="bag">Bag <kbd>B</kbd></button>
+          <button type="button" class="tool" data-rpg="bag">Bag <span class="badge" id="rpg-goods"></span> <kbd>B</kbd></button>
           <button type="button" class="tool" data-act="mode">Read mode</button>
         </nav>
       </div>
@@ -371,7 +371,7 @@ const RPG = (function () {
         if (S.pre) continue;
         if (!st[e.id]) c.drawImage(Art.bubble(), cx - 5, top + bob);
         else { const k = W.pop && W.pop.id === e.id ? Math.min(1, (t - W.pop.t) / 260) : 1; sealMark(c, cx - 4, Math.round(top + 2 - (1 - k) * 6), !!st[e.id].t); }
-      } else if (((e.card && !got.includes(e.card)) || (e.sight && !h['_s' + e.sight])) && !S.pre) sparkle(c, cx + (e.kind === 'bld' ? 0 : 3), (e.kind === 'bld' ? e.y * T + 2 : top + 3) + bob, t, calm);
+      } else if (((e.card && !got.includes(e.card)) || (e.sight && !h['_s' + e.sight])) && !S.pre && Math.max(Math.abs(e.x + (e.w >> 1) - W.p.x), Math.abs(e.y - W.p.y)) <= 5) sparkle(c, cx + (e.kind === 'bld' ? 0 : 3), (e.kind === 'bld' ? e.y * T + 2 : top + 3) + bob, t, calm);
       if (S.pre && e.lottery) { const b2 = calm ? 0 : Math.round(Math.sin(t / 160) * 2); c.fillStyle = '#ff9f1c'; c.fillRect(cx - 3, top - 6 + b2, 6, 4); c.fillRect(cx - 5, top - 2 + b2, 10, 2); c.fillRect(cx - 3, top + b2, 6, 2); c.fillRect(cx - 1, top + 2 + b2, 2, 2); }
     }
     if (t < 4200 && !calm) { const bob = Math.round(Math.sin(t / 180) * 1.5); c.fillStyle = '#19e3ff'; c.fillRect(ppx + 5, ppy - 19 + bob, 6, 1); c.fillRect(ppx + 6, ppy - 18 + bob, 4, 1); c.fillRect(ppx + 7, ppy - 17 + bob, 2, 1); }
@@ -418,10 +418,11 @@ const RPG = (function () {
       if (pr.ln[1]) steps += step(pr.ln[0] === pr.ln[1], `Match each real source. <b>${pr.ln[0]} of ${pr.ln[1]}</b>`);
       steps += step(false, H.fmt(W.m.goal));
     }
+    { const g = $('#rpg-goods'); if (g) g.textContent = ((S.cards || []).length + (S.cards0 || 0)) + '/' + Object.keys(WORLD.cards).length; }
     let bar = el.screen.querySelector('.readybar');
     if (!bar) { bar = document.createElement('div'); bar.className = 'readybar'; bar.setAttribute('role', 'status'); el.screen.appendChild(bar); }
     const small = el.screen.clientHeight < 300;
-    bar.hidden = !(rdy && !S.pre); bar.classList.toggle('small', small); bar.textContent = small ? 'Ready! Walk into a glowing exit.' : 'Ready! Walk into a glowing exit to choose your way on. The road goes on west.';
+    bar.hidden = !(rdy && !S.pre); bar.classList.toggle('small', small); bar.textContent = 'Ready! Walk into a glowing exit.';
     el.goal.innerHTML = journeyStrip() + `<p class="label">Goal here</p><ol class="steps${rdy && !S.pre ? ' ready' : ''}">${steps}</ol>${carry.length ? `<p class="carry">You carry: <b>${carry.join(', ')}</b></p>` : ''}${W.touch ? '' : '<p class="carry">Lost? Press <kbd>G</kbd> to walk to your next step.</p>'}`;
   }
   /* where you are on the whole road: Khanbaliq on the right, Constantinople on the left, as on a map */
@@ -431,7 +432,7 @@ const RPG = (function () {
     const here = STORY.scenes[W.sceneId].place, at = list.indexOf(here);
     const name = id => P[id] ? P[id].name : 'Not chosen yet';
     const dots = list.map((id, i) => `<span class="jd ${i < at ? 'past' : i === at ? 'here' : ''}${id === 'constantinople' ? ' goal' : ''}" title="${esc(name(id))}"></span>`).reverse().join('');
-    return `<div class="journey"><p class="label">Your journey</p><p class="j-line" data-say>Travel <b>west</b> to <b>Constantinople</b>. You are at stop ${at + 1} of ${list.length}: ${esc(name(here))}.</p>
+    return `<div class="journey"><p class="j-line" data-say><b class="j-stop">Stop ${at + 1} of ${list.length}</b> Travel <b>west</b> to <b>Constantinople</b>.</p>
       ${W.m.look.night ? '<p class="j-line fine" data-say>The bright star at the top is the North Star. Keep it on your right hand, and you face west.</p>' : ''}
       <div class="j-row" aria-hidden="true"><span class="j-end">Constantinople</span><span class="j-arrow">◀</span>${dots}<span class="j-end">Khanbaliq</span></div></div>`;
   }
@@ -743,7 +744,7 @@ const RPG = (function () {
     const S = H.state(), sc = STORY.scenes[W.sceneId], J = WORLD.judge, st = World.stamps(S, W.mapId), ln = World.links(S, W.mapId);
     const advs = World.advisers(WORLD, W.mapId).filter(e => World.asked(S, W.mapId, e.id)._met);
     const srcs = World.sources(WORLD, W.mapId).filter(e => ln[e.id]);
-    return `<h2 class="over-h">Journal</h2>
+    return `<h2 class="over-h">Journal</h2><p class="j-top" data-say>Points <b>${Engine.points(S)}</b> · Lives lost <b>${S.deaths}</b> · Goods <b>${(S.cards || []).length + (S.cards0 || 0)} of ${Object.keys(WORLD.cards).length}</b></p>
       <p class="label">Sources you have met here</p>
       ${advs.length ? advs.map(e => { const a = World.asked(S, W.mapId, e.id), mine = st[e.id]; return `<div class="jr"><p class="dlg-name"><span data-say>${esc(World.advName(e))}</span> <span class="tag">Made for this game</span></p><p data-say>${H.fmt(e.claim.replace(/^>/, ''))}</p>
         ${Object.keys(e.asks).filter(q => a[q]).map(q => `<p data-say><b>${esc(J.q[q])}</b> ${H.fmt(e.asks[q].replace(/^>/, ''))}</p>`).join('')}
@@ -835,7 +836,7 @@ const RPG = (function () {
     return [...new Set(Engine.COMMON.map(sc).concat(['kashgar'], S.route ? Engine.BRANCH[S.route].map(sc) : ['?1', '?2', '?3'], ['constantinople']))];
   }
   function stampsHtml(S) {
-    return `<div class="stamps">${stampList(S).map((id, i) => {
+    return `<div class="passport">${stampList(S).map((id, i) => {
       const got = S.flags['v_' + id] || (id === 'constantinople' && S.ended === 'arrived'), name = STORY.places[id] ? STORY.places[id].name : 'Not chosen yet';
       if (!got || !STAMP[id]) return `<figure class="stamp empty"><div class="st-box" aria-hidden="true">?</div><figcaption>${esc(name)}</figcaption></figure>`;
       const ink = INK[i % INK.length], rot = ((Engine.hashStr(id) % 15) - 7);

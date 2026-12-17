@@ -503,7 +503,6 @@ body.stopview .mapwrap { display: none; }
 /* Revision 8: sound captions, stamps, death marks */
 .soundcap { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); max-width: 92%; line-height: 1.3; font-size: .9rem; color: #fff; background: rgba(0,0,0,.72); border: 1px solid var(--vocab); padding: .3rem .7rem; border-radius: 6px; text-align: center; pointer-events: none; }
 .soundcap[hidden] { display: none; }
-.stamps { display: grid; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: .5rem; margin: .4rem 0 .8rem; }
 .stamp { margin: 0; text-align: center; }
 .stamp .st-svg, .stamp .st-box { width: 64px; height: 64px; display: block; margin: 0 auto; }
 .stamp .st-box { border: 2px dashed rgba(255,255,255,.3); border-radius: 50%; color: rgba(255,255,255,.4); font-size: 1.6rem; line-height: 60px; }
@@ -546,6 +545,58 @@ body.stopview .mapwrap { display: none; }
 .btn.small { padding: .15rem .5rem; font-size: .8rem; }
 @media (max-width: 560px) { .sort-bins { grid-template-columns: 1fr; } }
 .sort-card:focus { outline: none; }
+
+/* ---------- GUI pass (Dec 16): a calmer screen ---------- */
+/* top bar: smaller tools, one row of stats */
+.tools .tool { padding: .22rem .55rem; font-size: max(13px, .8rem); }
+.hud { gap: .2rem .7rem; }
+@media (max-width: 600px) {
+  #snd { font-size: 0; padding: .25rem .6rem; } #snd::before { content: '\266A'; font-size: 1.05rem; }
+  #snd[aria-pressed="false"]::before { content: '\266A\0338'; }
+  .bar { padding: .35rem .6rem; gap: .25rem .6rem; }
+  .hud { font-size: max(13px, .8rem); }
+}
+/* the walk view: no empty box under the goal, a compact journey line */
+.rpg.wide .rpg-dlg { min-height: 0; }
+.rpg-dlg:has(> .idle) { border-style: dashed; border-color: var(--line); padding: .45rem .6rem; }
+.rpg.wide .rpg-dlg:has(> .idle) .hint-line:empty { display: none; }
+.journey { margin-bottom: .45rem; padding-bottom: .4rem; }
+.j-line { margin: 0 0 .3rem; font-size: .92rem; }
+.j-stop { color: var(--date); margin-right: .35rem; }
+.rpg-goal .label { font-size: max(13px, .78rem); }
+.rpg-menu .badge { color: var(--date); font-weight: 700; }
+.j-top { margin: 0 0 .6rem; color: var(--dim); } .j-top b { color: var(--date); }
+/* phone: dialogs sit right under the picture instead of at the bottom of the page */
+.rpg:not(.wide).menu .rpg-dlg { position: static; max-height: none; background: var(--panel); }
+.rpg:not(.wide).menu .rpg-goal, .rpg:not(.wide).menu .rpg-menu { display: none; }
+@media (max-width: 600px) {
+  .rpg-head .where { font-size: max(12px, .72rem); }
+  .rpg-head .h { font-size: 1.02rem; }
+  .rpg-dlg { min-height: 0; }
+  .j-row { font-size: .66rem; }
+}
+/* the ready banner: one slim line */
+.readybar { font-size: .82rem; padding: .2rem .7rem; white-space: nowrap; top: 6px; }
+/* overlays: the main button never hides below the fold */
+.over-in > .row:last-child { position: sticky; bottom: 0; margin-bottom: 0; padding: .7rem 0 .4rem; background: linear-gradient(to top, #000 75%, rgba(0,0,0,0)); z-index: 2; }
+/* points pop-ups sit below the bar, one at a time */
+.pts-pop { max-width: min(26rem, 90vw); white-space: normal; text-align: center; }
+/* passport (renamed from .stamps so it no longer squeezes the stamps review) */
+.passport { display: grid; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: .5rem; margin: .4rem 0 .8rem; }
+details.more > summary { cursor: pointer; }
+/* birth reveal: tighter, so Begin shows without scrolling on a Chromebook */
+.reveal .label { margin-top: 0; }
+.reveal .sum { margin: .1rem 0 .3rem; font-size: 1.6rem; }
+.reveal .over-h { font-size: 1.25rem; margin: .2rem 0; }
+.reveal .rank { margin: 0 0 .4rem; color: var(--dim); }
+.reveal p { margin: 0 0 .45rem; line-height: 1.45; }
+.reveal .fair { margin: .3rem 0 .5rem; font-size: 1.05rem; }
+.reveal .goalbox { margin: .5rem 0 0; padding: .5rem .8rem; }
+.reveal .hero-pic { width: 36px; height: 56px; }
+@media (max-width: 600px) { .reveal p, .reveal .goalbox p { font-size: .95rem; } .reveal .sum { font-size: 1.35rem; } .reveal .over-h { font-size: 1.1rem; } }
+.over-in > .row:last-child { background: #000; border-top: 1px solid var(--line); padding-top: .55rem; }
+.rpg:not(.wide) .rpg-side.talking, .rpg:not(.wide) .rpg-side.menu { grid-template-rows: auto; }
+.rpg-over { padding-bottom: 0; } .over-in > .row:last-child { padding-bottom: .9rem; }
 </style>
 </head>
 <body>
@@ -4596,7 +4647,7 @@ const RPG = (function () {
         <div class="rpg-dlg" id="rpg-dlg" aria-live="polite"></div>
         <nav class="rpg-menu" aria-label="Tools for this place">
           <button type="button" class="tool" data-rpg="journal">Journal <kbd>J</kbd></button>
-          <button type="button" class="tool" data-rpg="bag">Bag <kbd>B</kbd></button>
+          <button type="button" class="tool" data-rpg="bag">Bag <span class="badge" id="rpg-goods"></span> <kbd>B</kbd></button>
           <button type="button" class="tool" data-act="mode">Read mode</button>
         </nav>
       </div>
@@ -4936,7 +4987,7 @@ const RPG = (function () {
         if (S.pre) continue;
         if (!st[e.id]) c.drawImage(Art.bubble(), cx - 5, top + bob);
         else { const k = W.pop && W.pop.id === e.id ? Math.min(1, (t - W.pop.t) / 260) : 1; sealMark(c, cx - 4, Math.round(top + 2 - (1 - k) * 6), !!st[e.id].t); }
-      } else if (((e.card && !got.includes(e.card)) || (e.sight && !h['_s' + e.sight])) && !S.pre) sparkle(c, cx + (e.kind === 'bld' ? 0 : 3), (e.kind === 'bld' ? e.y * T + 2 : top + 3) + bob, t, calm);
+      } else if (((e.card && !got.includes(e.card)) || (e.sight && !h['_s' + e.sight])) && !S.pre && Math.max(Math.abs(e.x + (e.w >> 1) - W.p.x), Math.abs(e.y - W.p.y)) <= 5) sparkle(c, cx + (e.kind === 'bld' ? 0 : 3), (e.kind === 'bld' ? e.y * T + 2 : top + 3) + bob, t, calm);
       if (S.pre && e.lottery) { const b2 = calm ? 0 : Math.round(Math.sin(t / 160) * 2); c.fillStyle = '#ff9f1c'; c.fillRect(cx - 3, top - 6 + b2, 6, 4); c.fillRect(cx - 5, top - 2 + b2, 10, 2); c.fillRect(cx - 3, top + b2, 6, 2); c.fillRect(cx - 1, top + 2 + b2, 2, 2); }
     }
     if (t < 4200 && !calm) { const bob = Math.round(Math.sin(t / 180) * 1.5); c.fillStyle = '#19e3ff'; c.fillRect(ppx + 5, ppy - 19 + bob, 6, 1); c.fillRect(ppx + 6, ppy - 18 + bob, 4, 1); c.fillRect(ppx + 7, ppy - 17 + bob, 2, 1); }
@@ -4983,10 +5034,11 @@ const RPG = (function () {
       if (pr.ln[1]) steps += step(pr.ln[0] === pr.ln[1], `Match each real source. <b>${pr.ln[0]} of ${pr.ln[1]}</b>`);
       steps += step(false, H.fmt(W.m.goal));
     }
+    { const g = $('#rpg-goods'); if (g) g.textContent = ((S.cards || []).length + (S.cards0 || 0)) + '/' + Object.keys(WORLD.cards).length; }
     let bar = el.screen.querySelector('.readybar');
     if (!bar) { bar = document.createElement('div'); bar.className = 'readybar'; bar.setAttribute('role', 'status'); el.screen.appendChild(bar); }
     const small = el.screen.clientHeight < 300;
-    bar.hidden = !(rdy && !S.pre); bar.classList.toggle('small', small); bar.textContent = small ? 'Ready! Walk into a glowing exit.' : 'Ready! Walk into a glowing exit to choose your way on. The road goes on west.';
+    bar.hidden = !(rdy && !S.pre); bar.classList.toggle('small', small); bar.textContent = 'Ready! Walk into a glowing exit.';
     el.goal.innerHTML = journeyStrip() + `<p class="label">Goal here</p><ol class="steps${rdy && !S.pre ? ' ready' : ''}">${steps}</ol>${carry.length ? `<p class="carry">You carry: <b>${carry.join(', ')}</b></p>` : ''}${W.touch ? '' : '<p class="carry">Lost? Press <kbd>G</kbd> to walk to your next step.</p>'}`;
   }
   /* where you are on the whole road: Khanbaliq on the right, Constantinople on the left, as on a map */
@@ -4996,7 +5048,7 @@ const RPG = (function () {
     const here = STORY.scenes[W.sceneId].place, at = list.indexOf(here);
     const name = id => P[id] ? P[id].name : 'Not chosen yet';
     const dots = list.map((id, i) => `<span class="jd ${i < at ? 'past' : i === at ? 'here' : ''}${id === 'constantinople' ? ' goal' : ''}" title="${esc(name(id))}"></span>`).reverse().join('');
-    return `<div class="journey"><p class="label">Your journey</p><p class="j-line" data-say>Travel <b>west</b> to <b>Constantinople</b>. You are at stop ${at + 1} of ${list.length}: ${esc(name(here))}.</p>
+    return `<div class="journey"><p class="j-line" data-say><b class="j-stop">Stop ${at + 1} of ${list.length}</b> Travel <b>west</b> to <b>Constantinople</b>.</p>
       ${W.m.look.night ? '<p class="j-line fine" data-say>The bright star at the top is the North Star. Keep it on your right hand, and you face west.</p>' : ''}
       <div class="j-row" aria-hidden="true"><span class="j-end">Constantinople</span><span class="j-arrow">◀</span>${dots}<span class="j-end">Khanbaliq</span></div></div>`;
   }
@@ -5308,7 +5360,7 @@ const RPG = (function () {
     const S = H.state(), sc = STORY.scenes[W.sceneId], J = WORLD.judge, st = World.stamps(S, W.mapId), ln = World.links(S, W.mapId);
     const advs = World.advisers(WORLD, W.mapId).filter(e => World.asked(S, W.mapId, e.id)._met);
     const srcs = World.sources(WORLD, W.mapId).filter(e => ln[e.id]);
-    return `<h2 class="over-h">Journal</h2>
+    return `<h2 class="over-h">Journal</h2><p class="j-top" data-say>Points <b>${Engine.points(S)}</b> · Lives lost <b>${S.deaths}</b> · Goods <b>${(S.cards || []).length + (S.cards0 || 0)} of ${Object.keys(WORLD.cards).length}</b></p>
       <p class="label">Sources you have met here</p>
       ${advs.length ? advs.map(e => { const a = World.asked(S, W.mapId, e.id), mine = st[e.id]; return `<div class="jr"><p class="dlg-name"><span data-say>${esc(World.advName(e))}</span> <span class="tag">Made for this game</span></p><p data-say>${H.fmt(e.claim.replace(/^>/, ''))}</p>
         ${Object.keys(e.asks).filter(q => a[q]).map(q => `<p data-say><b>${esc(J.q[q])}</b> ${H.fmt(e.asks[q].replace(/^>/, ''))}</p>`).join('')}
@@ -5400,7 +5452,7 @@ const RPG = (function () {
     return [...new Set(Engine.COMMON.map(sc).concat(['kashgar'], S.route ? Engine.BRANCH[S.route].map(sc) : ['?1', '?2', '?3'], ['constantinople']))];
   }
   function stampsHtml(S) {
-    return `<div class="stamps">${stampList(S).map((id, i) => {
+    return `<div class="passport">${stampList(S).map((id, i) => {
       const got = S.flags['v_' + id] || (id === 'constantinople' && S.ended === 'arrived'), name = STORY.places[id] ? STORY.places[id].name : 'Not chosen yet';
       if (!got || !STAMP[id]) return `<figure class="stamp empty"><div class="st-box" aria-hidden="true">?</div><figcaption>${esc(name)}</figcaption></figure>`;
       const ink = INK[i % INK.length], rot = ((Engine.hashStr(id) % 15) - 7);
@@ -5767,10 +5819,9 @@ const RPG = (function () {
     hud.innerHTML = `
       <button type="button" class="hud-role" data-act="panel" data-p="role">${esc(role().title)}</button>
       <span class="hud-item"><span class="k wide">Strength</span><span class="hearts" role="img" aria-label="Strength ${S.hearts} of ${E.MAX_HEARTS}">${hearts}</span></span>
-      <span class="hud-item"><span class="k">${moneyWord()}</span><span class="num">${S.silver}</span></span>
+      <span class="hud-item"><span class="k"><span class="wide">${moneyWord()}</span><span class="narrow">${moneyWord() === 'Silver' ? 'Silver' : 'Notes'}</span></span><span class="num">${S.silver}</span></span>
       <span class="hud-item hud-pts"><span class="k">Points</span><span class="num" id="hud-pts">${E.points(S)}</span></span>
-      <span class="hud-item"><span class="k"><span class="wide">Lives lost</span><span class="narrow">Lost</span></span><span class="num">${S.deaths}</span></span>
-      <span class="hud-item goods"><span class="k">Goods</span><span class="num">${(S.cards || []).length + (S.cards0 || 0)}/${Object.keys(WORLD.cards).length}</span></span>`;
+`;
     popPoints();
   }
   /* points: show every gain and loss as it happens */
@@ -5786,6 +5837,7 @@ const RPG = (function () {
     if (!pops.length) return;
     let box = document.querySelector('.pts-pops'); if (!box) { box = document.createElement('div'); box.className = 'pts-pops'; box.setAttribute('role', 'status'); document.body.appendChild(box); }
     const anchor = document.querySelector('#hud-pts'); if (anchor) { const r = anchor.getBoundingClientRect(); box.style.left = Math.round(r.left + r.width / 2) + 'px'; box.style.top = Math.round(r.bottom + 6) + 'px'; }
+    if (pops.length > 2) { const tot = pops.reduce((a, x) => a + x[0], 0); pops.splice(0, pops.length, [tot, pops.map(([n, w]) => (n >= 0 ? '+' : '−') + Math.abs(n) + ' ' + w).join(', ')]); }
     for (const [n, why] of pops) {
       const p = document.createElement('div'); p.className = 'pts-pop ' + (n >= 0 ? 'up' : 'down');
       p.innerHTML = `<b>${n >= 0 ? '+' : '−'}${Math.abs(n)}</b> ${esc(why)}`; box.appendChild(p);
@@ -5915,7 +5967,8 @@ const RPG = (function () {
     const li = a => { const on = live(a) || endGot.includes(a); return `<li class="ach ${on ? 'on' : 'off'}"><span class="ach-pts">+${a.pts}</span><b>${esc(a.name)}.</b> <span data-say>${on ? (a.live ? 'Earned on the road.' : 'Earned.') : esc(a.how)}</span></li>`; };
     return `<section class="box score"><h2>Your score: ${road + bonus} points</h2>
       <p data-say>You ended the road with ${road} points. Achievements at the end added ${bonus} more.</p>
-      <ul class="achs">${ACH.map(li).join('')}</ul>
+      <ul class="achs">${ACH.filter(a => live(a) || endGot.includes(a)).map(li).join('') || '<li class="ach off">No achievements yet.</li>'}</ul>
+      ${ACH.some(a => !(live(a) || endGot.includes(a))) ? `<details class="more"><summary>Achievements still locked (${ACH.filter(a => !(live(a) || endGot.includes(a))).length})</summary><ul class="achs">${ACH.filter(a => !(live(a) || endGot.includes(a))).map(li).join('')}</ul></details>` : ''}
       <p class="fine">Your teacher reads your travel code, not this score.</p></section>`;
   }
 
@@ -6113,7 +6166,7 @@ const RPG = (function () {
         ${S.dog ? `<p class="bori-line" data-say>Bori whines and licks your hand. He will wait with you at the start of this place.</p>` : ''}
         ${whyBox(o, sc, ch, sound)}
         ${cerCard(sc, (o.review || []).some(x => x.g === 0) ? null : miss, sound)}
-        ${reviewHtml(o.review, true)}
+        ${o.review && o.review.length ? `<details class="more"><summary>Your stamps, opened</summary>${reviewHtml(o.review, true)}</details>` : ''}
         ${realBox({ text: f.real, source: f.source, source2: f.source2, sourceText: f.sourceText })}
         <div class="chips"><span class="chip minus">Lives lost: ${S.deaths}</span><span class="chip">Fates found: ${allFates.length} of ${Object.keys(STORY.fates).length}</span></div>
         <div class="row"><button type="button" class="btn warn" data-act="retry">Try this place again</button><button type="button" class="btn quiet" data-act="panel" data-p="fates">See your fates</button></div>`;
@@ -6156,10 +6209,11 @@ const RPG = (function () {
         ${scoreBox(code)}
         <section class="box"><h2>Your passport</h2>${RPG.stampsHtml(S)}</section>
         ${statLine(` · ${S.route === 'N' ? 'North road' : S.route === 'S' ? 'South road' : 'To Kashgar'}`)}
+        <details class="more"><summary>Your decisions and exit ticket</summary>
         <h2 class="label">Decisions, first try</h2>
         <div class="scroll"><table><tbody>${rows}</tbody></table></div>
         <h2 class="label" style="margin-top:1.2rem">Exit ticket</h2>
-        <div class="scroll"><table><tbody>${etRow}</tbody></table></div>
+        <div class="scroll"><table><tbody>${etRow}</tbody></table></div></details>
         </section>
         <section class="box"><h2 style="color:var(--prompt)">On paper</h2><p data-say>${esc(STORY.meta.paperPrompt)}</p>
           <p class="cite-line">Words to use: ${Object.values(STORY.glossary).filter(g => g.star).map(g => esc(g.term)).join(', ')}. Your evidence is in “What is real?” below.</p></section>

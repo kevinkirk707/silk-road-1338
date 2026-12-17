@@ -495,7 +495,6 @@ body.stopview .mapwrap { display: none; }
 /* Revision 8: sound captions, stamps, death marks */
 .soundcap { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); max-width: 92%; line-height: 1.3; font-size: .9rem; color: #fff; background: rgba(0,0,0,.72); border: 1px solid var(--vocab); padding: .3rem .7rem; border-radius: 6px; text-align: center; pointer-events: none; }
 .soundcap[hidden] { display: none; }
-.stamps { display: grid; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: .5rem; margin: .4rem 0 .8rem; }
 .stamp { margin: 0; text-align: center; }
 .stamp .st-svg, .stamp .st-box { width: 64px; height: 64px; display: block; margin: 0 auto; }
 .stamp .st-box { border: 2px dashed rgba(255,255,255,.3); border-radius: 50%; color: rgba(255,255,255,.4); font-size: 1.6rem; line-height: 60px; }
@@ -538,3 +537,55 @@ body.stopview .mapwrap { display: none; }
 .btn.small { padding: .15rem .5rem; font-size: .8rem; }
 @media (max-width: 560px) { .sort-bins { grid-template-columns: 1fr; } }
 .sort-card:focus { outline: none; }
+
+/* ---------- GUI pass (Dec 16): a calmer screen ---------- */
+/* top bar: smaller tools, one row of stats */
+.tools .tool { padding: .22rem .55rem; font-size: max(13px, .8rem); }
+.hud { gap: .2rem .7rem; }
+@media (max-width: 600px) {
+  #snd { font-size: 0; padding: .25rem .6rem; } #snd::before { content: '\266A'; font-size: 1.05rem; }
+  #snd[aria-pressed="false"]::before { content: '\266A\0338'; }
+  .bar { padding: .35rem .6rem; gap: .25rem .6rem; }
+  .hud { font-size: max(13px, .8rem); }
+}
+/* the walk view: no empty box under the goal, a compact journey line */
+.rpg.wide .rpg-dlg { min-height: 0; }
+.rpg-dlg:has(> .idle) { border-style: dashed; border-color: var(--line); padding: .45rem .6rem; }
+.rpg.wide .rpg-dlg:has(> .idle) .hint-line:empty { display: none; }
+.journey { margin-bottom: .45rem; padding-bottom: .4rem; }
+.j-line { margin: 0 0 .3rem; font-size: .92rem; }
+.j-stop { color: var(--date); margin-right: .35rem; }
+.rpg-goal .label { font-size: max(13px, .78rem); }
+.rpg-menu .badge { color: var(--date); font-weight: 700; }
+.j-top { margin: 0 0 .6rem; color: var(--dim); } .j-top b { color: var(--date); }
+/* phone: dialogs sit right under the picture instead of at the bottom of the page */
+.rpg:not(.wide).menu .rpg-dlg { position: static; max-height: none; background: var(--panel); }
+.rpg:not(.wide).menu .rpg-goal, .rpg:not(.wide).menu .rpg-menu { display: none; }
+@media (max-width: 600px) {
+  .rpg-head .where { font-size: max(12px, .72rem); }
+  .rpg-head .h { font-size: 1.02rem; }
+  .rpg-dlg { min-height: 0; }
+  .j-row { font-size: .66rem; }
+}
+/* the ready banner: one slim line */
+.readybar { font-size: .82rem; padding: .2rem .7rem; white-space: nowrap; top: 6px; }
+/* overlays: the main button never hides below the fold */
+.over-in > .row:last-child { position: sticky; bottom: 0; margin-bottom: 0; padding: .7rem 0 .4rem; background: linear-gradient(to top, #000 75%, rgba(0,0,0,0)); z-index: 2; }
+/* points pop-ups sit below the bar, one at a time */
+.pts-pop { max-width: min(26rem, 90vw); white-space: normal; text-align: center; }
+/* passport (renamed from .stamps so it no longer squeezes the stamps review) */
+.passport { display: grid; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: .5rem; margin: .4rem 0 .8rem; }
+details.more > summary { cursor: pointer; }
+/* birth reveal: tighter, so Begin shows without scrolling on a Chromebook */
+.reveal .label { margin-top: 0; }
+.reveal .sum { margin: .1rem 0 .3rem; font-size: 1.6rem; }
+.reveal .over-h { font-size: 1.25rem; margin: .2rem 0; }
+.reveal .rank { margin: 0 0 .4rem; color: var(--dim); }
+.reveal p { margin: 0 0 .45rem; line-height: 1.45; }
+.reveal .fair { margin: .3rem 0 .5rem; font-size: 1.05rem; }
+.reveal .goalbox { margin: .5rem 0 0; padding: .5rem .8rem; }
+.reveal .hero-pic { width: 36px; height: 56px; }
+@media (max-width: 600px) { .reveal p, .reveal .goalbox p { font-size: .95rem; } .reveal .sum { font-size: 1.35rem; } .reveal .over-h { font-size: 1.1rem; } }
+.over-in > .row:last-child { background: #000; border-top: 1px solid var(--line); padding-top: .55rem; }
+.rpg:not(.wide) .rpg-side.talking, .rpg:not(.wide) .rpg-side.menu { grid-template-rows: auto; }
+.rpg-over { padding-bottom: 0; } .over-in > .row:last-child { padding-bottom: .9rem; }
