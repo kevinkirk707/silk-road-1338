@@ -157,6 +157,15 @@ const URL = 'http://localhost:8765/index.html';
   await p.screenshot({ path: path.join(__dirname, '..', 'build', 'r8-winter.png') });
   await goMap('s5'); await p.screenshot({ path: path.join(__dirname, '..', 'build', 'r8-heat.png') });
   ok(errs.length === 0, 'no page errors with silk, sounds, stamps, animals, and seasons' + (errs.length ? ' BUT ' + errs.slice(0, 3).join(' | ') : ''));
+  // cutscene plays by itself and then moves on
+  await p.evaluate(() => { const S = RPG.test.state(); Engine.enter(STORY, S, 's3'); document.querySelector('[data-act="mode"]').click(); document.querySelector('[data-act="mode"]').click(); }); await sleep(500); await clear();
+  await p.evaluate(() => RPG.test.commit(STORY.scenes.s3.choices.find(c => c.kind === 'best').id)); await sleep(400);
+  await p.click('#stage [data-act="next"]'); await sleep(500);
+  const cut1 = await p.evaluate(() => (document.querySelector('#stage .cut') || {}).innerText || '');
+  ok(/On the road from Shazhou to the Desert of Lop/.test(cut1.replace(/\s+/g, ' ')) && /night/.test(cut1), 'leaving Shazhou plays the road into the Desert of Lop, with a history note');
+  await sleep(8200);
+  ok(await p.evaluate(() => !document.querySelector('#stage .cut') && RPG.test.state().scene === 's4' && !!RPG.test.info()), 'the cutscene moves on by itself after about 8 seconds');
+  ok(errs.length === 0, 'no page errors in cutscenes' + (errs.length ? ' BUT ' + errs[0] : ''));
   // sandboxed frame start, as the artifact viewer shows the game
   const f = await b.newPage({ viewport: { width: 1366, height: 768 } });
   await f.setContent(`<iframe sandbox="allow-scripts" style="width:1340px;height:740px;border:0" src="${URL}?test=1#quiet"></iframe>`); await sleep(1200);
@@ -178,10 +187,12 @@ const URL = 'http://localhost:8765/index.html';
     await q.selectOption('#f-month', '3'); await q.selectOption('#f-day', '14'); await q.selectOption('#f-cohort', String(opts.cohort || 0)); await q.fill('#f-number', String(opts.number || 5));
     await q.click('[data-act="lot"]'); await sleep(300);
     for (let i = 0; i < 4; i++) { const o = await q.evaluate(() => RPG.test.info().over); if (!o) break; await q.keyboard.press('Escape'); await sleep(150); }
-    const log = { codes: [], died: false, retried: false, recall: '', end: '' };
+    const log = { codes: [], cuts: [], died: false, retried: false, recall: '', end: '' };
     if (opts.dog) { await q.evaluate(() => RPG.test.go('stray')); await sleep(400); await q.keyboard.press(' '); await sleep(250); await q.click('[data-rpg="opt"][data-i="0"]'); await sleep(300);
       for (let i = 0; i < 4; i++) { const d = await q.evaluate(() => RPG.test.info().dlg); if (!d) break; await q.keyboard.press(' '); await sleep(250); } }
     for (let guard = 0; guard < 60; guard++) {
+      const cut = await q.evaluate(() => { const c = document.querySelector('#stage .cut'); return c ? c.innerText.replace(/\s+/g, ' ') : null; });
+      if (cut) { log.cuts.push(cut); await q.click('#stage [data-act="skipCut"]'); await sleep(350); continue; }
       const st = await q.evaluate(() => { const S = RPG.test.state(); return { scene: S.scene, type: STORY.scenes[S.scene].type, view: document.querySelector('#stage h1') ? document.querySelector('#stage h1').innerText : '' }; });
       if (st.type === 'ending') {
         log.end = st.view;
@@ -220,6 +231,9 @@ const URL = 'http://localhost:8765/index.html';
   if (process.env.DBG) console.log('WHY', (north.why||'').slice(0,900), '\nFINAL', (north.final||'').slice(0,1500), '\nSOUTH', (south.final||'').slice(0,300));
   ok(/Why did I die\?/i.test(north.why || '') && /The strongest choice/i.test(north.why || '') && /deserved your trust/.test(north.why || ''), 'the death page compares your choice with the strongest one and names the sources to trust');
   ok(/Your score: \d+ points/i.test(north.final || '') && /Achievements at the end added \d+ more/.test(north.final || ''), 'the ending shows a score with bonus points from achievements');
+  ok(north.cuts.length >= 6 && north.cuts.some(c => /By ship from Tana to Constantinople/.test(c)) && north.cuts.some(c => /On the road from Khanbaliq to Ganzhou/.test(c)), `a cutscene plays on each road between places (${north.cuts.length} on the north road, ending by ship to Constantinople)`);
+  ok(south.cuts.some(c => /from Kashgar to the Pamir Mountains/.test(c)) && south.cuts.some(c => /By ship from Trebizond to Constantinople/.test(c)), `the south road has its own cutscenes (${south.cuts.length}), including the Pamirs and the ship from Trebizond`);
+  ok(!north.cuts.some(c => /from (\w+) to \1\b/.test(c)), 'no cutscene plays when you stay in the same place');
   ok(north.marks >= 1, 'the map marks the place where you lost a life with a red X');
   ok(/Your passport/i.test(north.final || ''), 'the ending shows your passport stamps');
   ok(/Bori the dog/i.test(north.final || '') && /A friend you missed/i.test(south.final || ''), 'the ending tells what happened to Bori, or that you missed him');

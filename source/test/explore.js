@@ -119,13 +119,13 @@ const enter = async (p, id, role) => {
     for (let i = 0; i < 700; i++) {
       const ctx = await p.evaluate(() => {
         const lot = document.querySelector('#f-month'); if (lot && lot.offsetParent) return 'lottery';
-        const btn = [...document.querySelectorAll('#stage [data-act="next"], #stage [data-act="retry"], #stage [data-act="toEt"], #stage [data-act="etNext"], #stage [data-act="lot"]')].find(b => b.offsetParent);
+        const btn = [...document.querySelectorAll('#stage [data-act="next"], #stage [data-act="retry"], #stage [data-act="toEt"], #stage [data-act="etNext"], #stage [data-act="lot"], #stage [data-act="skipCut"]')].find(b => b.offsetParent);
         if (btn) return 'button';
         const et = [...document.querySelectorAll('#stage [data-act="etPick"]')].find(b => b.offsetParent && !b.disabled); if (et) return 'et';
         return window.RPG && RPG.test && RPG.test.info() ? 'walk' : 'other';
       });
       if (ctx === 'lottery') { await p.selectOption('#f-month', String(1 + (i % 12))); await p.selectOption('#f-day', String(1 + (i % 28))); await p.click('[data-act="lot"]'); await sleep(200); continue; }
-      if (ctx === 'button') { await p.evaluate(() => [...document.querySelectorAll('#stage [data-act="next"], #stage [data-act="retry"], #stage [data-act="toEt"], #stage [data-act="etNext"]')].find(b => b.offsetParent).click()); await sleep(200); continue; }
+      if (ctx === 'button') { await p.evaluate(() => [...document.querySelectorAll('#stage [data-act="next"], #stage [data-act="retry"], #stage [data-act="toEt"], #stage [data-act="etNext"], #stage [data-act="skipCut"]')].find(b => b.offsetParent).click()); await sleep(200); continue; }
       if (ctx === 'et') { await p.evaluate(() => [...document.querySelectorAll('#stage [data-act="etPick"]')].find(b => !b.disabled).click()); await sleep(150); continue; }
       if (ctx === 'walk' && rnd() < .04) { await p.evaluate(() => RPG.test.solve()); }
       if (ctx === 'walk' && rnd() < .02) { await p.evaluate(() => { const i = RPG.test.info(); const g = WORLD.maps[i.map].ents.filter(e => e.kind === 'gate'); if (g.length) RPG.test.go(g[(Math.random() * g.length) | 0].id); }); }

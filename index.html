@@ -606,6 +606,25 @@ details.more > summary { cursor: pointer; }
 @keyframes arrive { 0% { opacity: 0; transform: translate(-50%, 8px); } 12% { opacity: 1; transform: translate(-50%, 0); } 78% { opacity: 1; } 100% { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .arrival { animation: arrive-calm 4.2s linear forwards; } @keyframes arrive-calm { 0%, 85% { opacity: 1; } 100% { opacity: 0; } } }
 .diary { margin: .2rem 0 .8rem; padding-left: 1.2rem; } .diary li { margin: .3rem 0; } .diary b { color: var(--date); font-weight: 700; }
+
+/* cutscene: the road between places */
+.cut { max-width: 860px; margin: 0 auto; padding: .6rem 0 1rem; }
+.cut-route { display: flex; align-items: center; gap: .6rem; font-size: .75rem; color: var(--place); margin: .2rem 0 .6rem; }
+.cut-track { position: relative; flex: 1; height: 14px; border-top: 2px dotted rgba(255,255,255,.25); margin-top: 6px; }
+.cut-dot { position: absolute; top: -6px; width: 10px; height: 10px; margin-left: -5px; border-radius: 50%; border: 2px solid var(--place); background: #000; }
+.cut-dot.past { background: var(--place); opacity: .6; } .cut-dot.next { border-color: var(--date); box-shadow: 0 0 6px var(--date); }
+.cut-me { position: absolute; top: -9px; width: 14px; height: 14px; margin-left: -7px; border-radius: 3px; background: var(--date); box-shadow: 0 0 10px var(--date); transition: left 6.5s linear; }
+.cut-cv { display: block; width: 100%; height: auto; aspect-ratio: 200 / 94; image-rendering: pixelated; border: 2px solid var(--line); border-radius: 6px; background: #000; }
+.cut-cap { text-align: center; margin-top: .7rem; animation: cutfade 1.2s ease-out both; }
+.cut-date { margin: 0; color: var(--date); letter-spacing: .18em; text-transform: uppercase; font-size: .8rem; }
+.cut-line { margin: .2rem 0; font-size: 1.2rem; } .cut-line b { color: var(--place); }
+.cut-note { margin: .2rem auto 0; max-width: 36rem; color: #ddd; }
+.cut .row { justify-content: center; margin-top: .6rem; }
+@keyframes cutfade { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .cut-me { transition: none; } .cut-cap { animation: none; } }
+body.cutting #map, body.cutting .mapwrap { display: none; }
+.cut { padding-top: .2rem; } .cut-cv { width: min(100%, calc((100vh - 250px) * 2.13)); margin: 0 auto; }
+@media (hover: none) { .cut kbd { display: none; } }
 </style>
 </head>
 <body>
@@ -6171,6 +6190,15 @@ const RPG = (function () {
 
   /* ---------- views ---------- */
   const views = {
+    cut() {
+      const { from, to, id } = V, P = STORY.places, sc = STORY.scenes[id], sea = to === 'constantinople', list = cutPlaces();
+      const i0 = list.indexOf(from), i1 = list.indexOf(to), pos = i => list.length > 1 ? 100 - (Math.max(0, i) / (list.length - 1)) * 100 : 50;
+      return `<section class="cut" aria-label="The road from ${esc(P[from].name)} to ${esc(P[to].name)}">
+        <div class="cut-route" aria-hidden="true"><span class="cut-end">Constantinople</span><div class="cut-track">${list.map((p, i) => `<span class="cut-dot${i <= i0 ? ' past' : ''}${i === i1 ? ' next' : ''}" style="left:${pos(i)}%"></span>`).join('')}<span class="cut-me" style="left:${pos(i0)}%" data-to="${pos(i1)}"></span></div><span class="cut-end">Khanbaliq</span></div>
+        <canvas class="cut-cv" width="200" height="94" role="img" aria-label="${sea ? 'A ship sails west across the sea.' : 'Your caravan walks west across the land.'}"></canvas>
+        <div class="cut-cap"><p class="cut-date">${esc(sc.date)}</p><p class="cut-line" data-say>${sea ? 'By ship' : 'On the road'} from <b>${esc(the(P[from].name))}</b> to <b>${esc(the(P[to].name))}</b></p><p class="cut-note" data-say>${esc(ROAD_NOTE[to] || 'The caravan keeps walking west.')}</p></div>
+        <div class="row"><button type="button" class="btn quiet" data-act="skipCut">Skip <kbd>Enter</kbd></button></div></section>`;
+    },
     title() {
       return `<div class="title">
         <p class="where"><span class="l">Khanbaliq to Constantinople</span><span class="sep">/</span><span class="d">1338 CE</span></p>
@@ -6402,12 +6430,14 @@ const RPG = (function () {
     const ex = exploring();
     document.body.classList.toggle('exploring', ex); if (!ex) stage.classList.remove('rpgwide');
     document.body.classList.toggle('feedback', V.name === 'result' || V.name === 'death');
+    document.body.classList.toggle('cutting', V.name === 'cut');
     document.body.classList.toggle('stopview', !!S && ((V.name === 'scene' && scene().type === 'checkpoint') || V.name === 'final'));
     updateHud(); updateFoot(); updateMap();
     Sfx.music(tuneNow(ex));
     document.documentElement.className = 'size-' + prefs.size;
     if (!keepScroll) { window.scrollTo(0, 0); stage.focus({ preventScroll: true }); }
     paintHeroes(stage);
+    if (V.name === 'cut') runCut();
     if (ex) RPG.mount(host); else readView();
   }
   /* which tune fits this page: each place has its own, the title and the stops share the road tune, and reading pages stay quiet */
@@ -6490,11 +6520,108 @@ const RPG = (function () {
 
   /* ---------- actions ---------- */
   function soundLabel() { const b = $('#snd'); if (!b) return; const lv = Sfx.getLevel(); b.setAttribute('aria-pressed', lv ? 'true' : 'false'); b.textContent = lv === 2 ? 'Sound + music' : lv === 1 ? 'Sound on' : 'Sound off'; b.setAttribute('aria-label', (lv === 2 ? 'Sounds and music are on.' : lv === 1 ? 'Sounds are on. Music is off.' : 'Sound is off.') + ' Press to change.'); }
+  /* moving to a new place plays the road between them first (walk-around view only) */
   function goScene(id) {
+    const from = S && STORY.scenes[S.scene] ? STORY.scenes[S.scene].place : null, to = STORY.scenes[id].place;
+    if (from && to && from !== to && !S.pre && prefs.mode !== 'read' && STORY.places[from] && STORY.places[to]) return show('cut', { from, to, id });
+    enterScene(id);
+  }
+  function enterScene(id) {
     const note = E.enter(STORY, S, id), t = STORY.scenes[id].type;
     if (t === 'checkpoint') Sfx.play('stop'); else if (t === 'ending') Sfx.play('win');
     show('scene', { note });
   }
+  /* ---------- cutscene: the road between two places ---------- */
+  const ROAD_NOTE = {
+    ganzhou: 'The caravan walks west through the Gansu Corridor, a strip of land between mountains and desert.',
+    shazhou: 'Past the last towns of the corridor, the land turns to gravel and sand.',
+    lop: 'Ahead lies the Desert of Lop. Caravans crossed it at night to escape the heat.',
+    kashgar: 'The road skirts the edge of the Taklamakan Desert, from one oasis to the next.',
+    issykkul: 'The north road climbs into the Tian Shan mountains toward a great lake.',
+    urgench: 'Weeks of steppe and desert lead to Urgench, near the Amu Darya river.',
+    tana: 'The caravan crosses the open grasslands of the Golden Horde toward the Sea of Azov.',
+    pamir: 'The south road climbs into the Pamir Mountains, called the Roof of the World.',
+    balkh: 'Down from the mountains, the road reaches the old city of Balkh.',
+    persia: 'The road turns west across the highlands of Persia.',
+    trebizond: 'The road runs north toward Trebizond on the Black Sea.',
+    constantinople: 'Ships carry travelers and goods across the Black Sea to Constantinople.'
+  };
+  const the = n => /^(Desert|Roof)\b|Mountains$/.test(n) ? 'the ' + n : n;
+  function cutPlaces() {
+    const pl = id => STORY.scenes[id].place;
+    return [...new Set(E.COMMON.map(pl).concat(S.route ? E.BRANCH[S.route].map(pl) : [], ['constantinople']))];
+  }
+  function walkMapFor(id) { let k = id; for (let n = 0; k && n < 4; n++) { const m = WORLD.maps[World.mapFor(WORLD, k)]; if (m) return m; k = STORY.scenes[k].next; } return null; }
+  let cutRun = 0;
+  function endCut() { if (V.name !== 'cut') return; const id = V.id; cutRun++; Sfx.ambient(null); enterScene(id); }
+  function runCut() {
+    const run = ++cutRun, cv = $('.cut-cv', stage); if (!cv) return;
+    const c = cv.getContext('2d'); c.imageSmoothingEnabled = false;
+    const to = V.to, m = walkMapFor(V.id), look = m ? m.look : { base: 'grass' }, sea = to === 'constantinople';
+    const night = !!look.night, snow = look.weather === 'snow' || look.base === 'snow', base = look.base || 'grass', peaks = ['issykkul', 'pamir', 'balkh'].includes(to) || snow;
+    const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, t0 = performance.now(), DUR = 7600;
+    const me = $('.cut-me', stage); if (me) requestAnimationFrame(() => requestAnimationFrame(() => { me.style.left = me.dataset.to + '%'; }));
+    const PAL = {
+      sand: { far: '#c9a070', mid: '#d9ad66', mid2: '#c48a43', ground: '#e2b872', dot: '#b98a4c' },
+      grass: { far: '#7d9a8a', mid: '#7f9b4f', mid2: '#6a8640', ground: '#93a85e', dot: '#6c7f3c' },
+      snow: { far: '#9fb0c6', mid: '#e4ebf2', mid2: '#c9d4df', ground: '#eef3f8', dot: '#b9c6d3' },
+      stone: { far: '#8f8a96', mid: '#a28c6e', mid2: '#8a7458', ground: '#b49a74', dot: '#8f7656' },
+      dirt: { far: '#9a8c80', mid: '#b2915f', mid2: '#99784a', ground: '#c09a68', dot: '#97764b' },
+      plaza: { far: '#9a9488', mid: '#a9a184', mid2: '#938b6e', ground: '#bdb294', dot: '#928871' }
+    }, pal = PAL[snow ? 'snow' : base] || PAL.grass;
+    const W = 200, H = 94, GY = 70, hero = WORLD.heroes[S.role], seed = n => { let h = Engine.hashStr(to + n); return () => (h = Math.imul(h ^ (h >>> 15), 2246822507) >>> 0) / 4294967296; };
+    const rnd = seed('stars'), stars = Array.from({ length: 30 }, () => [rnd() * W, rnd() * 44]);
+    const ridge = (r, n, lo, hi) => { const a = Array.from({ length: n }, () => lo + r() * (hi - lo)); a[n - 1] = a[0]; return a; };   // ends match so the scrolling loops without a seam
+    const far = ridge(seed('far'), 8, peaks ? 10 : 38, peaks ? 42 : 52), mid = ridge(seed('mid'), 6, 52, 64);
+    const shipB = sea && Art.building({ type: 'ship', w: 5, h: 3, flag: S.route === 'S' ? 'genoa' : 'venice', sail: S.route === 'S' ? 'gold' : undefined }), ship = shipB && (shipB.c || shipB);
+    function hills(pts, off, top, color, sharp) {
+      const w = W / (pts.length - 1);
+      for (const b0 of [off % W - W, off % W]) {
+        c.fillStyle = color; c.beginPath(); c.moveTo(b0, H);
+        pts.forEach((y, i) => { const x = b0 + i * w; if (sharp || !i) c.lineTo(x, y); else c.quadraticCurveTo(b0 + (i - .5) * w, Math.min(y, pts[i - 1]) - 3, x, y); });
+        c.lineTo(b0 + W + 1, pts[pts.length - 1]); c.lineTo(b0 + W + 1, H); c.closePath(); c.fill();
+        if (sharp && peaks) { c.fillStyle = 'rgba(255,255,255,.88)'; pts.forEach((y, i) => { if (y < top + 12) { const x = b0 + i * w; c.beginPath(); c.moveTo(x, y); c.lineTo(x - 5, y + 6); c.lineTo(x + 5, y + 6); c.fill(); } }); }
+      }
+    }
+    function draw(t) {
+      const k = calm ? 0 : t / 1000, g = c.createLinearGradient(0, 0, 0, GY);
+      if (night) { g.addColorStop(0, '#05081a'); g.addColorStop(1, '#1d2a4a'); } else if (snow) { g.addColorStop(0, '#8fa9c8'); g.addColorStop(1, '#dfe8f1'); } else if (base === 'sand') { g.addColorStop(0, '#5f9fd6'); g.addColorStop(1, '#f2d39b'); } else { g.addColorStop(0, '#5d97d0'); g.addColorStop(1, '#cfe3ef'); }
+      c.fillStyle = g; c.fillRect(0, 0, W, H);
+      if (night) { c.fillStyle = '#fff'; for (const [x, y] of stars) c.fillRect(x | 0, y | 0, 1, 1); c.fillStyle = '#fff6d8'; c.beginPath(); c.arc(40, 16, 5, 0, 7); c.fill(); }
+      else { c.fillStyle = base === 'sand' ? '#fff2b8' : '#fffbe6'; c.beginPath(); c.arc(162, 17, 6, 0, 7); c.fill(); }
+      if (!sea) { hills(far, k * 3, peaks ? 10 : 38, night ? '#2b3550' : pal.far, true); hills(mid, k * 9, 52, night ? '#3a3f55' : pal.mid, false); }
+      if (sea) {
+        c.fillStyle = night ? '#1b2a44' : '#9fb3c4'; c.fillRect(0, 56, W, 3);
+        c.fillStyle = night ? '#132544' : '#2f6f9e'; c.fillRect(0, 59, W, H - 59);
+        c.fillStyle = 'rgba(255,255,255,.55)'; for (let i = 0; i < 20; i++) { const x = ((i * 31 + k * 20) % (W + 10)) - 6, y = 63 + (i * 11) % 30; c.fillRect(x | 0, y, 4, 1); }
+        const bob = calm ? 0 : Math.round(Math.sin(t / 420) * 1.5);
+        if (ship) c.drawImage(ship, 60, 80 - ship.height + bob);
+        c.fillStyle = '#ffffff'; if (!calm) for (const [a, b2] of [[150, 22], [164, 28]]) { const wing = (t / 300 | 0) % 2; c.fillRect(a - 2, b2 - wing, 2, 1); c.fillRect(a, b2, 1, 1); c.fillRect(a + 1, b2 - wing, 2, 1); }
+      } else {
+        c.fillStyle = night ? '#3c3a46' : pal.ground; c.fillRect(0, GY, W, H - GY);
+        c.fillStyle = night ? '#2e2c38' : pal.dot; for (let i = 0; i < 14; i++) { const x = ((i * 29 + k * 30) % (W + 12)) - 6; c.fillRect(x | 0, GY + 4 + (i * 7) % 18, 2 + (i % 3), 1); }
+        const fr = calm ? 0 : ((t / 260 | 0) % 2) + 1, bob = calm ? 0 : (t / 260 | 0) % 2;
+        const camel = Art.sprite('camel', false, Math.max(0, fr - 1)), heroIm = Art.person(hero, 'left', fr, false), dog = S.dog ? Art.sprite('dog', false, (t / 200 | 0) % 2) : null;
+        c.strokeStyle = 'rgba(60,40,20,.75)'; c.lineWidth = 1; c.beginPath(); c.moveTo(58, GY - 11); c.lineTo(68, GY - 14); c.stroke();
+        c.drawImage(heroIm, 46, GY - heroIm.height + 3);
+        if (dog) c.drawImage(dog, 28, GY - dog.height + 2 - bob);
+        [64, 96, 128].forEach((x, i) => c.drawImage(camel, x, GY - camel.height + 2 + ((i + bob) % 2)));
+      }
+      if (snow && !calm) { c.fillStyle = 'rgba(255,255,255,.85)'; for (let i = 0; i < 30; i++) { const x = ((i * 53 + k * 14) % (W + 6)), y = ((i * 29 + k * 22) % H); c.fillRect(x | 0, y | 0, 1, 1); } }
+      if (night) { c.fillStyle = 'rgba(10,15,40,.22)'; c.fillRect(0, 0, W, H); }
+    }
+    Sfx.ambient(sea ? 'water' : snow ? 'cold' : 'wind'); let stepAt = 300, groaned = false;
+    function frame(now) {
+      if (run !== cutRun || V.name !== 'cut') return;
+      const t = now - t0; draw(t);
+      if (!sea && t > stepAt) { stepAt = t + 520; Sfx.step(snow ? 'snow' : base === 'sand' ? 'sand' : 'dirt'); }
+      if (!sea && !groaned && t > 1800) { groaned = true; Sfx.play('camel'); }
+      if (t > DUR) return endCut();
+      requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+  }
+  document.addEventListener('keydown', ev => { if (V && V.name === 'cut' && ['Enter', ' ', 'Escape'].includes(ev.key) && !(ev.target && ev.target.closest && ev.target.closest('button'))) { ev.preventDefault(); endCut(); } });
   function commit(choiceId) {
     const mapId = placeOf(), review = mapId && WORLD.maps[S.scene] ? World.seal(WORLD, S, mapId) : [];
     const o = E.choose(STORY, S, S.scene, choiceId);
@@ -6557,6 +6684,7 @@ const RPG = (function () {
       goScene(scene().next);
     },
     retry() { const note = E.restore(STORY, S); show('scene', { note }); },
+    skipCut() { endCut(); },
     relay(el) { goScene(el.dataset.c === 'stop' ? 'relayEnd' : scene().next); },
     unrelay() { S.ended = null; goScene('fork'); },
     road(el) { takeRoad(el.dataset.c); },
