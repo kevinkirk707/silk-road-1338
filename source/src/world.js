@@ -42,7 +42,7 @@ const World = (function () {
     return null;
   }
   const roleOk = (o, role) => (!o.roles || o.roles.includes(role)) && (!o.notRoles || !o.notRoles.includes(role));
-  const talks = e => !!(e.lines || e.offers || e.kind === 'source' || e.claim || e.card || e.lottery || e.sight || e.see || e.stray || e.silkboard);
+  const talks = e => !!(e.lines || e.offers || e.kind === 'source' || e.claim || e.card || e.lottery || e.sight || e.see || e.stray || e.silkboard || e.trade);
 
   /* "@role" becomes the line for this rank. Empty lines drop out. */
   function resolve(list, roleMap, role) {
@@ -157,8 +157,40 @@ const World = (function () {
     return { path, face };
   }
 
+  /* ---------- trade words, shared by the picture and Read mode ---------- */
+  const money = (n, paper) => paper ? `${n} paper ${n === 1 ? 'note' : 'notes'}` : `${n} silver`;
+  function tradeCarry(story, s) {
+    const tr = s.tr, out = []; if (!tr) return out;
+    if (tr.silk) out.push(`${tr.silk} ${tr.silk === 1 ? 'bale' : 'bales'} of silk`);
+    if (tr.purple) out.push(`${tr.purple} ${tr.purple === 1 ? 'bale' : 'bales'} of purple silk`);
+    if (tr.dye === 1) out.push('purple root');
+    if (tr.deal) { const D = story.trade.deals[tr.deal.at]; out.push(`${D[tr.deal.pick].name} for ${D.next}`); }
+    return out;
+  }
+  /* the lines a traveler hears on arriving: wages, and how the side load from the last town sold */
+  function tradeNews(story, s, coins) {
+    const out = [], T = story.trade;
+    for (const it of (s.news && s.news.items) || []) {
+      if (it.k === 'wage') out.push(`#${T.text.wage} You get ${coins(it.n)}.`);
+      else if (it.k === 'deal') { const D = T.deals[it.at], g = D[it.pick]; out.push(it.won ? D.win : D.lose, `#Your ${g.name} sold for ${it.got ? coins(it.got) : 'nothing'}. The load cost you ${coins(D.cost)}.`, '#' + D.why); }
+    }
+    return out;
+  }
+
   /* ---------- every string a student can read, for the style and reading-level checks ---------- */
-  function* texts(world) {
+  function* texts(world, story) {
+    /* trade lives in the story file; its words are checked like every other line a student reads */
+    const T = story && story.trade;
+    if (T) {
+      for (const [k, v] of Object.entries(T.text)) yield ['trade.text.' + k, v, 'prose'];
+      for (const [k, v] of Object.entries(T.purple)) { if (Array.isArray(v)) for (const x of v) yield ['trade.purple.' + k + '.lines', x, 'prose']; else yield ['trade.purple.' + k, v, /^(seller|buyer|dyer)$/.test(k) ? 'name' : 'prose']; }
+      for (const [id, D] of Object.entries(T.deals)) {
+        for (const p of ['a', 'b']) { yield [`trade.${id}.${p}.seller`, D[p].seller, 'name']; yield [`trade.${id}.${p}.load`, D[p].load, 'name']; yield [`trade.${id}.${p}.pitch.lines`, D[p].pitch, 'prose']; }
+        yield [`trade.${id}.clueName`, D.clueName, 'name'];
+        for (const x of D.clue) yield [`trade.${id}.clue.see`, x, 'prose'];
+        yield [`trade.${id}.win.see`, D.win, 'prose']; yield [`trade.${id}.lose.see`, D.lose, 'prose']; yield [`trade.${id}.why.see`, D.why, 'prose'];
+      }
+    }
     for (const [k, v] of Object.entries(world.help)) yield ['help.' + k, v, 'prose'];
     for (const k of ['locked', 'talkFirst', 'readyLine', 'askFirst', 'pre', 'wrongMatch']) yield [k, world[k], 'prose'];
     for (const [k, t] of Object.entries(world.sortHint || {})) yield ['sortHint.' + k, t, 'prose'];
@@ -224,6 +256,20 @@ const World = (function () {
     const decisions = Object.keys(story.scenes).filter(id => story.scenes[id].type === 'decision');
     for (const id of decisions) if (!world.maps[id]) errs.push(`decision ${id} has no place to walk`);
     for (const r of Object.keys(world.roleItem)) if (!world.items[world.roleItem[r]]) errs.push(`role item for ${r} is not defined`);
+    /* trade: every town has a silk market, two traders, and one clue, and the names match the story */
+    const T = story.trade;
+    if (T) for (const town of Object.keys(T.silk)) {
+      const m = world.maps[town], D = T.deals[town], who = k => m ? m.ents.filter(e => e.trade === k) : [];
+      if (!m) { errs.push(`trade town ${town} has no place to walk`); continue; }
+      if (m.ents.filter(e => e.silkboard).length !== 1) errs.push(`${town}: needs exactly one silk market`);
+      if (!D) { errs.push(`${town}: no side loads`); continue; }
+      for (const k of ['a', 'b', 'clue']) { const L = who(k); if (L.length !== 1) errs.push(`${town}: needs exactly one trade person "${k}"`); else if (L[0].name !== (k === 'clue' ? D.clueName : D[k].seller)) errs.push(`${town}: the name of trade person "${k}" does not match the story`); }
+      if (!['a', 'b'].includes(D.good) || !(D.pay > D.cost) || !(D.scrap < D.cost)) errs.push(`${town}: the good load must pay more than it costs, and the other less`);
+      for (const to of D.to) if (!story.scenes[to]) errs.push(`${town}: side loads are sold at a missing scene ${to}`);
+      const dy = { dye: town === T.dye.at, dyebuy: town === T.dye.offerAt, dyer: T.dye.dyers.includes(town) };
+      for (const [k, want] of Object.entries(dy)) if (who(k).length !== (want ? 1 : 0)) errs.push(`${town}: wrong number of "${k}" people for the purple root`);
+    }
+    for (const [mid, m] of Object.entries(world.maps)) for (const e of m.ents) if (e.trade && !(T && T.silk[mid])) errs.push(`${mid}.${e.id}: a trade person outside a trade town`);
     for (const r of engine.ROLE_ORDER) if (!world.heroes[r] || !world.roleItem[r]) errs.push(`no hero look or role item for ${r}`);
     for (const [it, sp] of Object.entries(world.follows || {})) { if (!world.items[it]) errs.push(`follower for unknown item ${it}`); if (art && !art.SPRITES.includes(sp)) errs.push(`no art for follower ${sp}`); }
     const usedItems = new Set(Object.values(world.roleItem)), usedCast = new Set();
@@ -337,7 +383,7 @@ const World = (function () {
   return { arrange,
     STEPS, mapFor, size, tiles, terrain, grid, entAt, roleOk, talks, linesFor, introFor,
     heard, helloFor, advisers, sources, advName, asked, stamps, links, grade, ready, progress, match, seal, reopen, solve, cardsHere, held, has, offers, take, giveBack, gateRule, clearHeld,
-    bfs, gateTiles, pathTo, approach, texts, reachable, validate, sketch
+    bfs, gateTiles, pathTo, approach, texts, reachable, validate, sketch, money, tradeCarry, tradeNews
   };
 })();
 

@@ -35,26 +35,26 @@ const STORY = {
     laborer: {
       title: 'Camel puller', rank: 4, rankName: 'Fourth rank: southern Chinese',
       story: `Your family came north on a grain boat to find work. You cannot read. You own a blanket, a knife, and a pair of sandals. You know camels better than you know people.`,
-      start: `You start with no money. Master Yusuf will pay your wages on the road.`,
+      start: `You start with 1 paper note, your pay for loading camels this morning. Master Yusuf pays you 1 more at each new place.`,
       strength: `You understand animals.`,
-      weakness: `You cannot read, and you have nothing to trade but your work.`,
-      silver: 0, wages: true
+      weakness: `You cannot read, and you have almost nothing to trade but your work.`,
+      silver: 1, wages: true
     },
     clerk: {
       title: "Clerk's apprentice", rank: 3, rankName: 'Third rank: northern Chinese',
       story: `Your father copies tax records in a Mongol office. He taught you to read, write, and count. The top government jobs go to people of higher rank, so you are looking for your chance on the road.`,
-      start: `You start with 3 paper notes. Master Yusuf will pay your wages on the road.`,
+      start: `You start with 3 paper notes. Master Yusuf pays you 1 more at each new place.`,
       strength: `You can read and write.`,
       weakness: `You have very little money.`,
       silver: 3, wages: true
     },
     merchant: {
       title: "Merchant's heir", rank: 2, rankName: 'Second rank: Central Asian',
-      story: `Your family are Muslim traders from Central Asia. The Mongols trust families like yours with business and taxes. Your mother has given you four bales of silk and one order: sell them at the end of the road.`,
+      story: `Your family are Muslim traders from Central Asia. The Mongols trust families like yours with business and taxes. Your mother has given you four [[v|bales|bale]] of silk and one piece of advice: sell them at the end of the road.`,
       start: `You start with 10 paper notes and 4 bales of silk.`,
       strength: `You can pay for safety.`,
       weakness: `Rich travelers pay more, and robbers notice silk.`,
-      silver: 10, wages: false
+      silver: 10, wages: false, bales: 4
     },
     envoy: {
       title: "Envoy's aide", rank: 1, rankName: 'First rank: Mongol',
@@ -118,6 +118,9 @@ const STORY = {
     paiza:        { term: 'paiza', def: 'A metal pass from the khan. It orders people to help the traveler who carries it.', es: 'paiza (salvoconducto)', vi: 'thẻ bài thông hành' },
     'relay station': { term: 'relay station', def: "A stop on the khan's road where his riders get fresh horses, food, and a bed.", es: 'posta', vi: 'trạm dịch' },
     'paper money':{ term: 'paper money', def: 'Money printed on paper. It has value only where a ruler makes people accept it.', es: 'papel moneda', vi: 'tiền giấy' },
+    bale:         { term: 'bale', def: 'A big bundle of goods, tied up tight for a long trip.', es: 'fardo', vi: 'kiện hàng' },
+    inference:    { term: 'inference', def: 'An answer that you work out from evidence, because nobody tells it to you.', es: 'inferencia', vi: 'suy luận' },
+    dye:          { term: 'dye', def: 'Something that gives cloth a new color.', es: 'tinte', vi: 'thuốc nhuộm' },
     profit:       { term: 'profit', def: 'The money a trader has left after paying all costs.', es: 'ganancia', vi: 'lợi nhuận' },
     bandit:       { term: 'bandit', def: 'A robber who attacks travelers.', es: 'bandido', vi: 'kẻ cướp' },
     source:       { term: 'source', def: 'Anything that gives information about the past, such as a book, a letter, or an object.', es: 'fuente', vi: 'nguồn sử liệu' },
@@ -220,6 +223,118 @@ const STORY = {
     europe: { where: 'Meanwhile, in Western Europe', text: `England and France went to war in [[d|1337 CE]]. The fighting will go on for so long that people will call it the Hundred Years' War.` }
   },
 
+  /* ---------- TRADE ----------
+     Every town sells silk, and the price rises toward the west. Two traders in each town offer one load each
+     for the next stop: one load is wanted there, and the other is already cheap there. Something in the same
+     town shows which is which, but the traveler has to infer it. A rare root can turn silk purple.
+     The goods and the directions they moved are real (see notes.js). The people, prices, and scenes are made for the game. */
+  trade: {
+    wage: 1,
+    silk: { s1: 1, s2: 2, s3: 3, kashgar: 4, n2: 6, p2: 6, n3: 8, p3: 8 },
+    at: { relay: 'kashgar', fork: 'kashgar' },
+    cap: 12,
+    end: { plain: 10, purple: 25, dye: 4 },
+    dye: { at: 's3', cost: 2, offerAt: 'kashgar', offer: 6, dyers: ['n2', 'p2'] },
+    text: {
+      board: `>The silk merchant's board shows a [[v|bale]] of silk and a number.`,
+      first: `Look around this market before you buy. Something here shows what the next stop needs.`,
+      one: `You can carry one side load at a time. It is sold for you at the next stop.`,
+      full: `Yusuf's spare camels have room for 12 bales from each traveler, and yours are all loaded.`,
+      poor: `You do not have enough money for that.`,
+      seen: `You have now seen the price of silk in more than one city. Your journal keeps the list.`,
+      wage: `Yusuf pays you for this part of the road.`,
+      palace: `A buyer from the emperor's palace takes your purple silk. In this city, purple is the color of the emperor's family, so he pays far more than any market would.`,
+      endPlain: `Silk that cost 1 in Khanbaliq sells for 10 here. Every trader on the road added to the price.`,
+      endDye: `A cloth dyer in the city buys your purple root.`,
+      relayEnd: `You sell what you carry at Kashgar prices before you turn for home.`,
+      robbed: `The stranger took your goods along with your silver.`
+    },
+    purple: {
+      seller: `A root digger`,
+      pitch: [`This is purple root. Dyers soak it to turn silk purple.`, `In the far west, only emperors and their families may wear purple.`],
+      got: `>You tuck the bundle of purple root into your bag.`,
+      buyer: `A cloth merchant`,
+      offer: [`Is that purple root in your bag? I will give you 6 for it, right now.`],
+      buyerIdle: [`I buy dyes of every color. Bring me something rare.`],
+      sold: `>The cloth merchant counts out 6 and hurries away with your root. He looks very pleased.`,
+      dyer: `A master dyer`,
+      dyerIdle: [`I dye silk and wool. For purple I need a rare root from China, and almost nobody brings it now.`],
+      dyerAsk: [`Purple root! I have not seen any in a year.`, `Give it to me, and I will dye every bale of silk you carry. I will keep the rest of the root as my pay.`],
+      dyerNoSilk: [`Purple root! I have not seen any in a year.`, `Bring me silk, and I will dye it for you.`],
+      dyed: `>The dyer soaks the root and dips your silk again and again. It comes out a deep purple.`,
+      after: `You carry purple silk now. Think about who is allowed to wear purple.`,
+      dyerDone: [`Your silk took the purple well. Keep it dry, and carry it with care.`],
+      call: `>A cloth merchant waves at you from across the market. He is pointing at the purple root in your bag.`,
+      market: `A market pays the same for purple silk as for plain silk.`
+    },
+    deals: {
+      s1: { to: ['s2'], next: 'Ganzhou', cost: 1, pay: 3, scrap: 0, good: 'a',
+        a: { name: 'brick tea', load: 'A load of brick tea', seller: 'A tea seller', pitch: `Brick tea, pressed as hard as wood! It keeps for years on the road.` },
+        b: { name: 'rhubarb root', load: 'A load of rhubarb root', seller: 'A root seller', pitch: `Dried rhubarb root, the best medicine under heaven! Doctors in far lands pay gold for it.` },
+        clueName: 'A driver from the west',
+        clue: [`>A driver unloads camels that came in from Ganzhou this morning. Every sack is full of dried rhubarb root.`, `Out there, the horse herders drink tea all day. But no tea bush grows in that dry country.`],
+        win: `>Herders crowd around your brick tea in Ganzhou. No tea grows in this dry country, so they pay well.`,
+        lose: `>Nobody in Ganzhou wants your rhubarb root. It grows wild in the hills here, and every stall has a heap of it.`,
+        why: `The clue was the driver from the west. His camels carried rhubarb out of Ganzhou, so rhubarb is cheap there. Tea is what the people there lack.` },
+      s2: { to: ['s3'], next: 'Shazhou', cost: 2, pay: 5, scrap: 0, good: 'b',
+        a: { name: 'fresh melons', load: 'A basket of fresh melons', seller: 'A melon seller', pitch: `Sweet melons, picked at dawn! Nothing tastes better on a hot road.` },
+        b: { name: 'incense', load: 'A bundle of incense', seller: 'An incense seller', pitch: `Incense sticks, rolled by hand! One bundle burns for a month of prayers.` },
+        clueName: 'A pilgrim',
+        clue: [`I am walking to the cave temples near Shazhou. Hundreds of us go there to pray each summer.`, `The old name for that country means "the land of melons." I will eat well when I get there.`],
+        win: `>Pilgrims at Shazhou buy every stick of your incense. They burn it in the cave temples outside the city.`,
+        lose: `>Your melons went soft in the heat. Shazhou grows its own melons, and they are famous. Nobody buys yours.`,
+        why: `The clue was the pilgrim. Many people pray at the caves near Shazhou, so they need incense. Melons already grow there.` },
+      s3: { to: ['s4'], next: 'the desert', cost: 2, pay: 5, scrap: 0, good: 'a',
+        a: { name: 'spare water skins', load: 'A stack of spare water skins', seller: 'A leather worker', pitch: `Spare water skins, sewn tight and rubbed with fat! Not one of them leaks.` },
+        b: { name: 'salt', load: 'A load of salt blocks', seller: 'A salt seller', pitch: `Blocks of clean white salt! Everyone needs salt, and salt never spoils.` },
+        clueName: 'A desert scout',
+        clue: [`>A scout rests his camel. Its feet are cut, and white dust is caked on its legs.`, `The ground out there is hard white salt for days. The wells are far apart, and some are bitter.`],
+        win: `>Deep in the desert, a caravan coming the other way has split its water skins. Its leader pays well for your spare ones.`,
+        lose: `>The ground here is a crust of salt as far as you can see. Nobody in this desert will pay for salt.`,
+        why: `The clue was the scout's camel. White salt was caked on its legs, so the desert is full of salt. Water is what the desert lacks.` },
+      kashgar: { to: ['n1', 'p1'], next: 'the mountains', cost: 3, pay: 7, scrap: 1, good: 'b',
+        a: { name: 'felt', load: 'A roll of thick felt', seller: 'A felt seller', pitch: `Thick felt, as warm as a stove! You will want it in the high passes.` },
+        b: { name: 'cotton cloth', load: 'A bundle of cotton cloth', seller: 'A cotton weaver', pitch: `Cotton cloth from the fields of Kashgar! It is light, cool, and easy to wash.` },
+        clueName: 'A herder from the mountains',
+        clue: [`>A herder leads a yak down from the mountains. Rolls of felt that his family made are tied on its back.`, `We make felt from our own sheep. Nothing but grass grows up there. I came down to buy cloth for shirts.`],
+        win: `>Herders in the mountains trade eagerly for your cotton cloth. Nothing but grass grows this high, so cloth has to come from below.`,
+        lose: `>The herders smile at your felt. Every family up here makes its own from the wool of its sheep. One of them gives you 1 for it.`,
+        why: `The clue was the herder with the yak. He carried felt down to sell and came to buy cloth. Felt is cheap in the mountains, and cotton is wanted.` },
+      n2: { to: ['n3'], next: 'Tana', cost: 3, pay: 8, scrap: 1, good: 'a',
+        a: { name: 'pepper', load: 'A bag of black pepper', seller: 'A spice seller', pitch: `Black pepper from India! A small bag is worth more than a big sack of grain.` },
+        b: { name: 'dried fish', load: 'A load of dried fish', seller: 'A fish seller', pitch: `Dried fish from the great river! It feeds a traveler for weeks.` },
+        clueName: 'A merchant back from Tana',
+        clue: [`>A merchant from Venice warms his hands by a fire. He has just come from Tana, the port at the end of this road.`, `The river at Tana is thick with fish. But our ships wait there half empty, and every captain asks for pepper.`],
+        win: `>Italian merchants at Tana buy your pepper at once. Their ships carry it home to Venice and Genoa.`,
+        lose: `>Tana is a fishing town. Boats bring in great fish every day, and barrels of salt fish stand on every dock. You get 1 for yours.`,
+        why: `The clue was the merchant from Venice. Tana has plenty of fish, so fish is cheap there. The ships there want pepper.` },
+      n3: { to: ['end'], next: 'Constantinople', cost: 4, pay: 10, scrap: 1, good: 'b',
+        a: { name: 'Greek wine', load: 'A barrel of Greek wine', seller: 'A wine seller', pitch: `Sweet Greek wine by the barrel! Every rich table wants it.` },
+        b: { name: 'wheat', load: 'A load of wheat', seller: 'A grain seller', pitch: `Good wheat from the fields along the river! One sack makes bread for a month.` },
+        clueName: 'Sailors at work',
+        clue: [`>Sailors roll wine barrels off a ship from Constantinople. Then they fill the same ship with sacks of wheat.`, `The great city has more people than its fields can feed.`],
+        win: `>Bakers in Constantinople buy your wheat before it leaves the dock. The great city eats more grain than its own land can grow.`,
+        lose: `>Greek wine comes from the lands around Constantinople. It is cheap here, and you get 1 for your barrel.`,
+        why: `The clue was the ship. It brought wine from Constantinople and took wheat back. Wine is cheap in the city, and wheat is wanted.` },
+      p2: { to: ['p3'], next: 'Trebizond', cost: 3, pay: 8, scrap: 1, good: 'b',
+        a: { name: 'hazelnuts', load: 'A sack of hazelnuts', seller: 'A nut seller', pitch: `Hazelnuts from the green coast in the north! You will not find these in the desert.` },
+        b: { name: 'pepper', load: 'A bag of black pepper', seller: 'A spice seller', pitch: `Black pepper from India! It came by ship to the gulf and by camel to this market.` },
+        clueName: 'A mule driver from Trebizond',
+        clue: [`>A mule driver has just come from Trebizond, the port at the end of this road. His mules carry sacks of hazelnuts.`, `Hazelnut trees cover the hills behind my city. My mules will not go home empty. I am loading pepper.`],
+        win: `>Merchants from Genoa buy your pepper on the dock at Trebizond. Spices from India reach their ships through this port.`,
+        lose: `>Hazelnut trees cover the hills around Trebizond. Sacks of nuts stand on every corner, and you get 1 for yours.`,
+        why: `The clue was the mule driver. He carried hazelnuts out of Trebizond and took pepper back. Nuts are cheap there, and pepper is wanted.` },
+      p3: { to: ['end'], next: 'Constantinople', cost: 4, pay: 10, scrap: 1, good: 'a',
+        a: { name: 'hazelnuts', load: 'A sack of hazelnuts', seller: 'A nut farmer', pitch: `Fresh hazelnuts from the hills above the city! They keep for a year in the shell.` },
+        b: { name: 'wool cloth', load: 'A bolt of wool cloth from Italy', seller: 'A cloth seller', pitch: `Fine wool cloth from Italy! Feel how soft it is.` },
+        clueName: 'Sailors from Genoa',
+        clue: [`>A ship from Genoa has just come in. It stopped at Constantinople on the way here.`, `>Sailors carry wool cloth off the ship. Then they carry sacks of hazelnuts on board for the trip back.`],
+        win: `>Cooks in Constantinople buy your hazelnuts at once. The nuts of Trebizond are famous in the great city.`,
+        lose: `>Ships from Italy reach Constantinople before they reach Trebizond. Wool cloth is cheaper here than where you bought it. You get 1.`,
+        why: `The clue was the ship from Genoa. It carried wool cloth to Trebizond and took hazelnuts away. Cloth is cheap in the west, and the nuts are wanted.` }
+    }
+  },
+
   /* ---------- THE ROAD ----------
      What a traveler hears before a decision lives in world-data.js (people, claims, answers).
      This file keeps the decision itself: the choices, what happens, and the feedback in CER form.
@@ -254,7 +369,6 @@ const STORY = {
     /* 2 */
     s2: {
       type: 'decision', place: 'ganzhou', date: 'May 1338 CE', title: 'Paper and Silver', skill: 'X',
-      onEnter: { wages: 2 },
       sources: [{ id: 'pegolotti', says: `The ruler of China takes the silver of foreign merchants and gives them stamped paper money. All the people of that country must accept it.` }],
       prompt: 'What do you do with your paper notes?',
       choices: [
@@ -372,7 +486,7 @@ const STORY = {
     cp2: {
       type: 'checkpoint', place: 'kashgar', date: 'September 1338 CE', title: 'The Crossroads', stop: 3, leg: 'The desert to Kashgar',
       text: [`In [[d|September 1338 CE]], you walk out of the desert into [[l|Kashgar]], a market city full of fruit, wool, and travelers. Almost half of the road is behind you.`],
-      wages: 1, meanwhile: 'mali', next: 'relay', resume: 'fork'
+      meanwhile: 'mali', next: 'relay', resume: 'fork'
     },
 
     relay: {
@@ -424,7 +538,7 @@ const STORY = {
     cp3n: {
       type: 'checkpoint', place: 'urgench', date: 'December 1338 CE', title: 'The Winter Market', stop: 4, leg: 'Kashgar to Urgench',
       text: [`In [[d|December 1338 CE]], you reach [[l|Urgench]], a rich trading city south of the Aral Sea. Its market sells silk, furs, and silver.`],
-      wages: 1, meanwhile: 'japan', next: 'n2'
+      meanwhile: 'japan', next: 'n2'
     },
 
     n2: {
@@ -505,7 +619,7 @@ const STORY = {
     cp3s: {
       type: 'checkpoint', place: 'balkh', date: 'November 1338 CE', title: 'The Broken City', stop: 4, leg: 'Kashgar to Balkh',
       text: [`In [[d|November 1338 CE]], you come down from the mountains to [[l|Balkh]]. Mongol armies destroyed this great city more than a hundred years ago, and much of it still lies in ruins.`],
-      wages: 1, meanwhile: 'japan', next: 'p2'
+      meanwhile: 'japan', next: 'p2'
     },
 
     p2: {
@@ -543,7 +657,7 @@ const STORY = {
         { id: 'a', kind: 'best', text: `I hire Kosmas, the interpreter that two different people named.`, next: 'end', cost: { default: 2 },
           result: [`Kosmas listens to the officer. "He wants the harbor tax. Nothing has to stay overnight," he says. Five days later, a huge city rises out of the mist.`],
           resultWork: [`You carry letters for Kosmas for three days, and he finds you a place as a deckhand. Five days later, a huge city rises out of the mist.`] },
-        { id: 'b', kind: 'setback', text: `I let the stranger translate, because free help saves my silver.`, next: 'end', effects: { setSilver: 0, flag: 'robbed' },
+        { id: 'b', kind: 'setback', text: `I let the stranger translate, because free help saves my silver.`, next: 'end', effects: { setSilver: 0, flag: 'robbed', loseGoods: true },
           result: [`You leave your bags with the stranger for the night. In the morning he is gone, and so is everything you own. Yusuf pays for your ship.`] },
         { id: 'c', kind: 'death', fate: 'wreck', text: `I go with the man in the doorway, because skipping the tax saves time and silver.` }
       ],
@@ -568,9 +682,9 @@ const STORY = {
         `You left Khanbaliq more than a year ago. Yusuf puts a hand on your shoulder. "Ten times now," he says. "You, only once. That is still more than almost anyone alive."`
       ],
       roleText: {
-        laborer: `Yusuf counts your full wages into your hands. It is more silver than your family has ever held at one time.`,
+        laborer: `Yusuf counts the rest of your wages into your hands. Your family has never held this much silver at one time.`,
         clerk: `Yusuf pays your wages. A merchant from Genoa has watched you keep records in two kinds of money, and he offers you a job.`,
-        merchant: `Your four bales of silk sell for many times what they cost in Khanbaliq. Every trader on the road adds to the price. You carried yours the whole way, so the whole [[v|profit]] is yours.`,
+        merchant: `Your mother told you to sell at the end of the road, and now you see why. Every trader on the way adds to the price of silk. Whoever carries it the whole way keeps the whole [[v|profit]].`,
         merchantRobbed: `Your silk is gone, and you sell your coat to buy bread. You are alive, and you know the whole road. That knowledge is worth something.`,
         envoy: `The khan's letters are delivered. Nobody in this city can read your paiza, but everyone wants to hear your story.`,
         envoyLost: `The khan's letters are delivered. Your paiza is gone, and nobody here would have obeyed it. Everyone still wants to hear your story.`

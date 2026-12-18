@@ -63,7 +63,7 @@ const WORLD = {
   },
 
   /* ---------- items ---------- */
-  /* what a bolt of silk sells for in each market. The rise is real; the exact numbers are made for the game. */
+  /* Trade: the prices, the side loads, and the purple root live in story.js under "trade". Here are only the people who stand in the markets. */
   /* the sorting game: what to ask yourself about each kind of fact when you sort it wrong */
   sortHint: {
     know: `Ask yourself: did this person see it, or did they only hear about it?`,
@@ -73,19 +73,17 @@ const WORLD = {
   },
   /* things you overhear: [speaker id or null for a voice in the crowd, words] */
   chatter: {
-    s1: [['rider2', `Make way! Make way for the khan's post!`], [null, `The khan's riders came in from the west last night.`], [null, `Paper notes only here. Keep your copper.`]],
+    s1: [['tradeA', `Brick tea! Brick tea for the long road!`], ['rider2', `Make way! Make way for the khan's post!`], [null, `The khan's riders came in from the west last night.`], [null, `Paper notes only here. Keep your copper.`]],
     s2: [['changer', `Silver for paper! Paper for silver!`], ['guard', `Show your pass at the gate.`], [null, `Caravans leave at dawn, before the heat.`]],
     s3: [['supplier', `Water skins! You will need every one of them in the desert.`], [null, `The pilgrims are going up to the caves to pray.`]],
-    kashgar: [['fruit', `Dried apricots and melons, sweet as honey!`], [null, `Traders from India came in over the mountains today.`], ['homer', `Some of us sell here and turn back east.`]],
-    n2: [['furtrader', `Furs from the far north! Warm for the winter road!`], ['keeper', `Hot soup by the fire!`]],
+    kashgar: [['fruit', `Dried apricots and melons, sweet as honey!`], [null, `Traders from India came in over the mountains today.`], ['homer', `Some of us sell here and turn back east.`], ['dyebuyer', `I pay well for rare dyes!`]],
+    n2: [['furtrader', `Furs from the far north! Warm for the winter road!`], ['keeper', `Hot soup by the fire!`], ['dyer', `Fine colors for fine cloth! Red, blue, and green today.`]],
     n3: [['venetian', `The ships sail for Venice when the ice is gone.`], ['interp', `I speak Italian, Persian, and Turkic. Who needs me?`]],
     p1: [['foodman', `Hot bread and yak butter!`]],
-    p2: [['sold1', `Keep your eyes on the hills. There has been fighting since the old khan died.`], ['master', `We leave at first light.`]],
+    p2: [['sold1', `Keep your eyes on the hills. There has been fighting since the old khan died.`], ['master', `We leave at first light.`], ['dyer', `Fine colors for fine cloth! Red, blue, and green today.`]],
     p3: [['officer', `Every bale pays its tax!`], [null, `Greek, Italian, Persian. Every language is spoken in this port.`]]
   },
   towns: ['s1', 's2', 's3', 'kashgar', 'n2', 'n3', 'p2', 'p3'],
-  silkPrice: { s1: 1, s2: 1, kashgar: 2, n2: 3, p2: 3, n3: 4, p3: 4 },
-  silkBuy: 2,
   faithText: {
     gong: `A temple gong sounds from a Buddhist shrine.`,
     call: `A call to prayer drifts over the roofs from a mosque.`,
@@ -95,7 +93,7 @@ const WORLD = {
   items: {
     blanket:  { name: 'Blanket and knife', desc: `Everything you own.` },
     brush:    { name: 'Brush and ink', desc: `Your tools for reading, writing, and counting.` },
-    silk:     { name: 'Four bales of silk', desc: `Your mother told you to sell them at the end of the road.` },
+    silk:     { name: `Your family's seal`, desc: `A small stone seal for marking bales. Your mother's advice was to sell your silk at the end of the road.` },
     paiza:    { name: 'Paiza', desc: `A metal pass from the Great Khan. It orders people to help you.` },
     rope:     { name: 'Camel rope', the: 'the camel rope', keep: true, desc: `A lead rope from Yusuf's caravan.`, back: `>You hand the camel rope back to Yusuf.` },
     horse:    { name: 'Spare horse', the: 'the spare horse', desc: `A fast horse from the three riders.`, back: `>You hand the reins back to the riders.` },
@@ -199,7 +197,10 @@ const WORLD = {
         { id: 'yamrider', kind: 'npc', look: 'rider2', name: `A post rider`, x: 5, y: 5, face: 'down', rank: 'envoy', lines: [`I carry the khan's letters. Your master's tablet lets his people use the khan's post stations.`, `Riders like me change horses at every station. No merchant may do that.`], gift: { silver: 2 }, giftLine: `#The khan's office gives travel money to an envoy's people. You gain 2.` }
       ],
       ents: [
-        { id: 'silkboard', kind: 'prop', sprite: 'sign', x: 11, y: 5, w: 1, h: 1, name: 'Silk prices', silkboard: true },
+        { id: 'tradeA', kind: 'npc', look: 'supplier', name: `A tea seller`, x: 7, y: 4, face: 'down', trade: 'a' },
+        { id: 'tradeB', kind: 'npc', look: 'cobbler', name: `A root seller`, x: 9, y: 4, face: 'down', trade: 'b' },
+        { id: 'clue', kind: 'npc', look: 'homer', name: `A driver from the west`, x: 17, y: 7, face: 'left', trade: 'clue' },
+        { id: 'silkboard', kind: 'prop', sprite: 'sign', x: 11, y: 5, w: 1, h: 1, name: 'The silk market', silkboard: true },
         { id: 'stray', kind: 'prop', sprite: 'dog', x: 14, y: 6, w: 1, h: 1, name: 'A stray dog', stray: true },
         { id: 'hallA', kind: 'bld', type: 'china', x: 1, y: 1, w: 5, h: 3, name: `A market hall`, see: [`>Red posts hold up a roof of gray tiles. The corners of the roof curve up, as roofs in China often do.`] },
         { id: 'hallB', kind: 'bld', type: 'china', x: 7, y: 1, w: 4, h: 3, roof: 'blue', name: `A counting house`, see: [`>Clerks inside count goods and write lists. Every bale gets a mark before it leaves the city.`] },
@@ -279,16 +280,19 @@ const WORLD = {
         '@role'
       ],
       introRole: {
-        laborer: `Yusuf pays your first wages: two paper notes.`,
-        clerk: `Yusuf pays your first wages: two paper notes.`,
-        merchant: `Your ten paper notes are folded inside your coat.`,
-        envoy: `Your six paper notes are folded inside your coat.`
+        laborer: `You have walked two months for Yusuf, and he pays you a little at each new place.`,
+        clerk: `You have kept Yusuf's records for two months, and he pays you a little at each new place.`,
+        merchant: `Your paper notes are folded inside your coat.`,
+        envoy: `Your paper notes are folded inside your coat.`
       },
       rankEnts: [
-        { id: 'buyer', kind: 'npc', look: 'furtrader', name: `A silk buyer`, x: 4, y: 6, face: 'down', rank: 'merchant', lines: [`I will buy one bolt of your family's silk right now, and I pay well.`, `Merchants lived on deals like this, one town at a time.`], gift: { silver: 3 }, giftLine: `#You sell one bolt of silk. You gain 3.` }
+        { id: 'buyer', kind: 'npc', look: 'furtrader', name: `A silk buyer`, x: 4, y: 6, face: 'down', rank: 'merchant', lines: [`I will buy one bale of your family's silk right now. I pay 3, and that is more than the market pays here.`, `Merchants lived on deals like this, one town at a time.`], buys: 3, giftLine: `#You sell one bale of silk for 3. You have one bale less to sell farther west.` }
       ],
       ents: [
-        { id: 'silkboard', kind: 'prop', sprite: 'sign', x: 13, y: 6, w: 1, h: 1, name: 'Silk prices', silkboard: true },
+        { id: 'tradeA', kind: 'npc', look: 'fruit', name: `A melon seller`, x: 16, y: 4, face: 'down', trade: 'a' },
+        { id: 'tradeB', kind: 'npc', look: 'innkeeper', name: `An incense seller`, x: 18, y: 4, face: 'down', trade: 'b' },
+        { id: 'clue', kind: 'npc', look: 'giwargis', name: `A pilgrim`, x: 6, y: 4, face: 'down', trade: 'clue' },
+        { id: 'silkboard', kind: 'prop', sprite: 'sign', x: 13, y: 6, w: 1, h: 1, name: 'The silk market', silkboard: true },
         { id: 'house', kind: 'bld', type: 'china', x: 2, y: 1, w: 4, h: 3, name: `A house`, see: [`>A family lives here. Every caravan to the west passes their door.`] },
         { id: 'shop', kind: 'bld', type: 'china', x: 8, y: 1, w: 4, h: 3, roof: 'blue', name: 'The money shop', card: 'papermoney' },
         { id: 'sign', kind: 'sign', sprite: 'sign', x: 12, y: 3, name: `The money changer's sign`,
@@ -373,6 +377,11 @@ const WORLD = {
         { id: 'olddriver', kind: 'npc', look: 'supplier', name: `An old camel puller`, x: 3, y: 6, face: 'down', rank: 'laborer', lines: [`Let me show you how to check a camel's feet for cracks.`, `Nobody writes this down. Pullers learn it by doing it, and they teach it to each other.`], gift: { hearts: 1 }, giftLine: `#Your camels walk easier, and so do you. You gain 1 strength.` }
       ],
       ents: [
+        { id: 'silkboard', kind: 'prop', sprite: 'sign', x: 11, y: 5, w: 1, h: 1, name: 'The silk market', silkboard: true },
+        { id: 'tradeA', kind: 'npc', look: 'cobbler', name: `A leather worker`, x: 16, y: 4, face: 'down', trade: 'a' },
+        { id: 'tradeB', kind: 'npc', look: 'foodman', name: `A salt seller`, x: 18, y: 4, face: 'down', trade: 'b' },
+        { id: 'clue', kind: 'npc', look: 'nguide', name: `A desert scout`, x: 10, y: 10, face: 'up', trade: 'clue' },
+        { id: 'dyeman', kind: 'npc', look: 'mother', name: `A root digger`, x: 2, y: 4, face: 'down', trade: 'dye' },
         { id: 'calf', kind: 'animal', sprite: 'camel', small: true, x: 6, y: 8, w: 1, h: 1, name: 'A camel calf', see: [`>A camel calf stays close to its mother. Bactrian camels, the kind with two humps, carried most loads on this road.`] },
         { id: 'inn', kind: 'bld', type: 'china', x: 2, y: 1, w: 5, h: 3, sign: true, name: `The inn`, see: [`>Roadside inns stand about a day's journey apart on the busy trade roads. Travelers and their animals rest inside the walls.`] },
         { id: 'keeper', kind: 'npc', look: 'innkeeper', name: 'The innkeeper', x: 4, y: 4, face: 'down',
@@ -561,8 +570,13 @@ const WORLD = {
         { id: 'yardman', kind: 'npc', look: 'homer', name: `A puller in the yard`, x: 3, y: 5, face: 'down', rank: 'laborer', lines: [`The merchants sleep inside the inn. We sleep out here with the camels.`, `We take turns guarding the loads all night. Nobody pays us extra for it.`] }
       ],
       ents: [
+        { id: 'tradeA', kind: 'npc', look: 'keeper2', name: `A felt seller`, x: 15, y: 4, face: 'down', trade: 'a' },
+        { id: 'tradeB', kind: 'npc', look: 'mother2', name: `A cotton weaver`, x: 17, y: 4, face: 'down', trade: 'b' },
+        { id: 'clue', kind: 'npc', look: 'pguide', name: `A herder from the mountains`, x: 1, y: 7, face: 'right', trade: 'clue' },
+        { id: 'cyak', kind: 'animal', sprite: 'yak', x: 2, y: 7, name: `The herder's yak`, see: [`>Rolls of thick felt are tied on the yak's back. The yak smells of smoke and grass.`] },
+        { id: 'dyebuyer', kind: 'npc', look: 'partner', name: `A cloth merchant`, x: 6, y: 4, face: 'down', trade: 'dyebuy' },
         { id: 'faiths', kind: 'prop', sprite: 'notice', x: 8, y: 6, w: 1, h: 1, name: 'A board of prayer times', sight: 'faiths' },
-        { id: 'silkboard', kind: 'prop', sprite: 'sign', x: 13, y: 5, w: 1, h: 1, name: 'Silk prices', silkboard: true },
+        { id: 'silkboard', kind: 'prop', sprite: 'sign', x: 13, y: 5, w: 1, h: 1, name: 'The silk market', silkboard: true },
         { id: 'dome', kind: 'bld', type: 'mud', x: 2, y: 1, w: 4, h: 3, dome: true, name: 'A book shop', card: 'paper' },
         { id: 'houseB', kind: 'bld', type: 'mud', x: 13, y: 1, w: 5, h: 3, name: `A mud brick house`, see: [`>The walls are made of mud bricks that dried in the sun. A ladder leads to the flat roof.`], egg: `>A carved chess piece lies on the doorstep. Chess began in India and spread to Persia and beyond, carried by traders on these roads.` },
         { id: 'fruitstall', kind: 'bld', type: 'stall', x: 2, y: 8, w: 2, h: 2, color: 'green', goods: 'spice', name: 'A spice stall', card: 'pepper' },
@@ -695,7 +709,11 @@ const WORLD = {
         { id: 'puller2', kind: 'npc', look: 'driver', name: `A tired puller`, x: 3, y: 6, face: 'down', rank: 'laborer', lines: [`In winter, the merchants ride in the wagons. We walk beside them all day.`, `My feet have walked from China. My name will not be in any book.`] }
       ],
       ents: [
-        { id: 'silkboard', kind: 'prop', sprite: 'sign', x: 12, y: 5, w: 1, h: 1, name: 'Silk prices', silkboard: true },
+        { id: 'tradeA', kind: 'npc', look: 'persian', name: `A spice seller`, x: 13, y: 4, face: 'down', trade: 'a' },
+        { id: 'tradeB', kind: 'npc', look: 'boatman', name: `A fish seller`, x: 11, y: 4, face: 'down', trade: 'b' },
+        { id: 'clue', kind: 'npc', look: 'venetian', name: `A merchant back from Tana`, x: 6, y: 7, face: 'down', trade: 'clue' },
+        { id: 'dyer', kind: 'npc', look: 'daoud', name: `A master dyer`, x: 17, y: 4, face: 'down', trade: 'dyer' },
+        { id: 'silkboard', kind: 'prop', sprite: 'sign', x: 12, y: 5, w: 1, h: 1, name: 'The silk market', silkboard: true },
         { id: 'furs', kind: 'bld', type: 'stall', x: 2, y: 2, w: 2, h: 2, color: 'red', goods: 'furs', name: `A fur stall`, see: [`>Thick furs hang in rows. The seller shakes the snow off them every few minutes.`] },
         { id: 'furtrader', kind: 'npc', look: 'furtrader', name: 'The fur trader', x: 3, y: 4, face: 'down',
           lines: [`Furs and felt boots cost two pieces of silver.`, '@role'],
@@ -783,7 +801,10 @@ const WORLD = {
         { id: 'notary', kind: 'npc', look: 'interp', name: `A ship notary`, x: 7, y: 2, face: 'down', rank: 'clerk', lines: [`Can you read this contract for the shipping of your master's bales?`, `You find a hidden fee for every bale, and the captain crosses it out.`], gift: { silver: 2 }, giftLine: `#You save your master money. He gives you 2.` }
       ],
       ents: [
-        { id: 'silkboard', kind: 'prop', sprite: 'sign', x: 10, y: 4, w: 1, h: 1, name: 'Silk prices', silkboard: true },
+        { id: 'tradeA', kind: 'npc', look: 'kosmas', name: `A wine seller`, x: 14, y: 4, face: 'down', trade: 'a' },
+        { id: 'tradeB', kind: 'npc', look: 'driver', name: `A grain seller`, x: 16, y: 4, face: 'down', trade: 'b' },
+        { id: 'clue', kind: 'npc', look: 'boatman', name: `Sailors at work`, x: 11, y: 6, face: 'down', trade: 'clue' },
+        { id: 'silkboard', kind: 'prop', sprite: 'sign', x: 10, y: 4, w: 1, h: 1, name: 'The silk market', silkboard: true },
         { id: 'houseA', kind: 'bld', type: 'stone', x: 1, y: 1, w: 4, h: 3, name: `A merchant's house`, see: [`>Merchants from Italy live upstairs. They keep their goods in the room below.`] },
         { id: 'houseB', kind: 'bld', type: 'stone', x: 14, y: 1, w: 5, h: 3, roof: 'blue', name: `A warehouse`, see: [`>Bales and sacks are stacked to the roof. A clerk at the door writes down every one.`] },
         { id: 'src', kind: 'source', x: 11, y: 2, idx: 0, agrees: ['partner'], hint: `Look for what the traveler did before he sailed.` },
@@ -802,7 +823,7 @@ const WORLD = {
         { id: 'price', kind: 'sign', sprite: 'sign', x: 4, y: 6, name: 'A price board', lines: [`>A board shows three small circles. Anyone can count them: three pieces of silver.`] },
         { rankLine: { envoy: `>The captain takes off his hat. Even Venice wants to stay friends with the khans.`, merchant: `>The captain asks what you carry and how much it is worth.`, clerk: `>The captain asks if you can read Latin. You cannot, but you can count.`, laborer: `>The captain asks if you can carry crates. He always needs strong backs.` }, id: 'venetian', kind: 'npc', look: 'venetian', name: 'The captain from Venice', x: 2, y: 6, face: 'down',
           lines: [`My price is posted: three pieces of silver. With no silver, you can work as a deckhand.`, '@role', `I sail when the sky is calm, and not one day sooner.`],
-          roleLines: { laborer: '', clerk: '', envoy: '', merchant: `Your bales of silk take up room. For you, the price is four pieces of silver.` },
+          roleLines: { laborer: '', clerk: '', envoy: '', merchant: `A merchant's goods take up room. For you, the price is four pieces of silver.` },
           offers: [{ now: true, choice: 'a', label: `I take the ship from Venice and have the interpreter explain the terms.` }] },
         { id: 'shipB', kind: 'bld', type: 'ship', x: 10, y: 9, w: 5, h: 3, sail: 'gold', flag: 'genoa', name: `The ship from Genoa`, see: [`>This ship flies a white flag with a red cross. That is the flag of the city of Genoa.`] },
         { id: 'smiler', kind: 'npc', look: 'smiler', name: 'A smiling captain', x: 9, y: 6, face: 'down',
@@ -924,7 +945,12 @@ const WORLD = {
       ],
       introRole: { laborer: '', clerk: '', merchant: '', envoy: `You touch the paiza under your coat. It carries the order of a khan.` },
       ents: [
-        { id: 'silkboard', kind: 'prop', sprite: 'sign', x: 13, y: 5, w: 1, h: 1, name: 'Silk prices', silkboard: true },
+        { id: 'tradeA', kind: 'npc', look: 'father', name: `A nut seller`, x: 5, y: 7, face: 'up', trade: 'a' },
+        { id: 'tradeB', kind: 'npc', look: 'persian', name: `A spice seller`, x: 7, y: 7, face: 'up', trade: 'b' },
+        { id: 'clue', kind: 'npc', look: 'kosmas', name: `A mule driver from Trebizond`, x: 5, y: 9, face: 'right', trade: 'clue' },
+        { id: 'cmule', kind: 'animal', sprite: 'donkey', x: 6, y: 9, name: 'A loaded mule', see: [`>Sacks of hazelnuts hang on both sides of the mule. It has walked a long way.`] },
+        { id: 'dyer', kind: 'npc', look: 'daoud', name: `A master dyer`, x: 9, y: 4, face: 'down', trade: 'dyer' },
+        { id: 'silkboard', kind: 'prop', sprite: 'sign', x: 13, y: 5, w: 1, h: 1, name: 'The silk market', silkboard: true },
         { id: 'tollhouse', kind: 'bld', type: 'mud', x: 3, y: 1, w: 4, h: 3, name: `The toll house`, see: [`>Travelers stop here to pay a toll before they use the road.`] },
         { id: 'notice', kind: 'sign', sprite: 'notice', x: 7, y: 3, name: 'The notice',
           lines: ['@role'],
@@ -1014,12 +1040,15 @@ const WORLD = {
         { id: 'taxlist', kind: 'npc', look: 'helper', name: `A customs scribe`, x: 15, y: 9, face: 'down', rank: 'clerk', lines: [`The tax list is written in Persian. Many clerks across the Mongol lands used it.`, `You read the list yourself and pay only the fair rate.`], gift: { silver: 2 }, giftLine: `#You keep 2 that you would have overpaid.` }
       ],
       ents: [
-        { id: 'silkboard', kind: 'prop', sprite: 'sign', x: 9, y: 9, w: 1, h: 1, name: 'Silk prices', silkboard: true },
+        { id: 'tradeA', kind: 'npc', look: 'father', name: `A nut farmer`, x: 16, y: 10, face: 'up', trade: 'a' },
+        { id: 'tradeB', kind: 'npc', look: 'venetian', name: `A cloth seller`, x: 18, y: 10, face: 'up', trade: 'b' },
+        { id: 'clue', kind: 'npc', look: 'boatman', name: `Sailors from Genoa`, x: 9, y: 4, face: 'down', trade: 'clue' },
+        { id: 'silkboard', kind: 'prop', sprite: 'sign', x: 9, y: 9, w: 1, h: 1, name: 'The silk market', silkboard: true },
         { id: 'ship', kind: 'bld', type: 'ship', x: 10, y: 1, w: 5, h: 3, flag: 'genoa', name: 'A ship from Genoa', card: 'compass' },
         { id: 'barrels', kind: 'prop', sprite: 'barrel', x: 3, y: 4, name: `Barrels`, see: [`>These barrels came off a ship this morning. Each one has a mark that shows its owner.`] },
         { id: 'crates', kind: 'prop', sprite: 'crates', x: 16, y: 4, name: `Bales of silk`, see: [`>Bales of silk wait for a ship. A handbook for merchants says that one bale weighs about 110 pounds of Genoa.`] },
         { id: 'customs', kind: 'bld', type: 'stone', x: 2, y: 5, w: 5, h: 3, flag: true, name: `The customs house`, see: [`>Every trader stops here. Officers count the goods and take a tax for the emperor of Trebizond.`] },
-        { rankLine: { envoy: `>The customs officer reads your tablet twice. Then he lets you go first.`, merchant: `>The customs officer counts your bales very, very slowly.`, clerk: `>The customs officer hands you his ink so you can fill out your own form.`, laborer: `>The customs officer does not look at you. He talks to your master.` }, id: 'officer', kind: 'npc', look: 'officer', name: 'The customs officer', x: 4, y: 8, face: 'down',
+        { rankLine: { envoy: `>The customs officer reads your tablet twice. Then he lets you go first.`, merchant: `>The customs officer looks through your goods very, very slowly.`, clerk: `>The customs officer hands you his ink so you can fill out your own form.`, laborer: `>The customs officer does not look at you. He talks to your master.` }, id: 'officer', kind: 'npc', look: 'officer', name: 'The customs officer', x: 4, y: 8, face: 'down',
           lines: [`>The [[v|customs]] officer shouts at you in Greek and points at your bags. You do not understand a word.`] },
         { id: 'helper', kind: 'npc', look: 'helper', name: 'A well-dressed stranger', x: 6, y: 9, face: 'left',
           sway: { gain: -1, else: -1 }, claim: `The officer says that your goods must stay overnight with a local helper. I will be your helper, for free.`,

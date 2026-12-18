@@ -72,7 +72,7 @@ const RPG = (function () {
     Sfx.ambient(m.look.weather === 'snow' ? 'cold' : m.rows.some(r => r.indexOf('~') >= 0) ? 'water' : (m.look.base === 'sand' || m.look.night) ? 'wind' : null);
     const h = World.heard(S, mapId);
     showKeys();
-    if (!S.pre && !h._in) { h._in = 1; H.changed(); say(World.introFor(m, S.role).map(t => '>' + t), null, endDlg); }
+    if (!S.pre) { const first = !h._in; if (first) { h._in = 1; H.changed(); } say(first ? World.introFor(m, S.role).map(t => '>' + t) : [], null, arriveNews); }
     lastT = performance.now(); raf = requestAnimationFrame(frame);
     try { el.screen.focus({ preventScroll: true }); } catch (e) { /* focus is a convenience */ }
   }
@@ -123,10 +123,10 @@ const RPG = (function () {
   function frame(now) {
     if (!W) return;
     raf = requestAnimationFrame(frame);
-    const dt = Math.min(60, now - lastT); lastT = now; W.t += dt; faithTick(); chatterTick(); murmurTick();
+    const dt = Math.min(60, now - lastT); lastT = now; W.t += dt; faithTick(); chatterTick(); murmurTick(); nudgeTick(dt); dogTick(dt);
     update(dt);
     // full speed while something moves; about 15 pictures a second while the place is still
-    const lively = W.p.moving || W.path.length || W.keys.length || W.pad || (W.bump && W.t - W.bump.t < 200) || (W.pop && W.t - W.pop.t < 600) || (W.tap && W.t - W.tap.t < 460);
+    const lively = W.p.moving || W.path.length || W.keys.length || W.pad || (W.bump && W.t - W.bump.t < 200) || (W.pop && W.t - W.pop.t < 600) || (W.tap && W.t - W.tap.t < 460) || !!W.dogGo;
     if (lively || now - (W.drawn || 0) >= 66) { W.drawn = now; draw(); }
   }
   const busy = () => !!(W.dlg || W.over || H.blocked());
@@ -137,14 +137,14 @@ const RPG = (function () {
       if (p.prog < 1) {
         p.fx = p.x + (p.tx - p.x) * p.prog; p.fy = p.y + (p.ty - p.y) * p.prog;
         if (W.pet) { W.pet.fx = W.pet.x + (W.pet.tx - W.pet.x) * p.prog; W.pet.fy = W.pet.y + (W.pet.ty - W.pet.y) * p.prog; }
-        if (W.dog) { W.dog.fx = W.dog.x + (W.dog.tx - W.dog.x) * p.prog; W.dog.fy = W.dog.y + (W.dog.ty - W.dog.y) * p.prog; }
+        if (W.dog && !W.dogGo) { W.dog.fx = W.dog.x + (W.dog.tx - W.dog.x) * p.prog; W.dog.fy = W.dog.y + (W.dog.ty - W.dog.y) * p.prog; }
         return;
       }
       const from = W.gates[p.x + ',' + p.y];
       W.carry = Math.min(.5, p.prog - 1);            // time left over goes into the next step, so walking stays even
       p.x = p.tx; p.y = p.ty; p.fx = p.x; p.fy = p.y; p.moving = false; p.prog = 0; p.step++;
       if (W.pet) { W.pet.x = W.pet.tx; W.pet.y = W.pet.ty; W.pet.fx = W.pet.x; W.pet.fy = W.pet.y; }
-      if (W.dog) { W.dog.x = W.dog.tx; W.dog.y = W.dog.ty; W.dog.fx = W.dog.x; W.dog.fy = W.dog.y; }
+      if (W.dog && !W.dogGo) { W.dog.x = W.dog.tx; W.dog.y = W.dog.ty; W.dog.fx = W.dog.x; W.dog.fy = W.dog.y; }
       const gid = W.gates[p.x + ',' + p.y];
       if (!gid) W.free = { x: p.x, y: p.y };
       showAct();
@@ -172,11 +172,36 @@ const RPG = (function () {
   function step(nx, ny) {
     const p = W.p;
     p.dir = nx < p.x ? 'left' : nx > p.x ? 'right' : ny < p.y ? 'up' : 'down';
-    if (W.dog) { const L = W.pet || p; W.dog.tx = L.x; W.dog.ty = L.y; if (L.x !== W.dog.x) W.dog.flip = L.x > W.dog.x; }
+    if (W.dog && !W.dogGo) { const L = W.pet || p; W.dog.tx = L.x; W.dog.ty = L.y; if (L.x !== W.dog.x) W.dog.flip = L.x > W.dog.x; }
     if (W.pet) { W.pet.tx = p.x; W.pet.ty = p.y; if (p.x !== W.pet.x) W.pet.flip = p.x > W.pet.x; }
     p.tx = nx; p.ty = ny; p.moving = true; p.prog = W.carry || 0; W.carry = 0; W.bumps = 0; const gr = groundOf(nx, ny); Sfx.step(gr);
     animalNear(nx, ny); dogSniff(); lookAtMe();
     if (gr === 'sand' || gr === 'snow') { W.prints.push({ x: p.x, y: p.y, dir: p.dir, t: W.t, k: W.prints.length % 2, gr }); if (W.prints.length > 40) W.prints.shift(); }
+  }
+  /* A traveler who walks around for 45 seconds without getting anywhere gets a nudge: an arrow over the next
+     person or source, and Bori trots ahead to it. Reading and talking do not count as wandering. */
+  const NUDGE_MS = 45000;
+  function nudgeTick(dt) {
+    const S = H.state(); if (S.pre) return;
+    const key = Object.keys(World.stamps(S, W.mapId)).length + '.' + Object.keys(World.links(S, W.mapId)).length + '.' + JSON.stringify((S.ask || {})[W.mapId] || {}).length + '.' + World.held(S).length;
+    if (key !== W.progKey) { W.progKey = key; W.idleMs = 0; W.nudge = null; W.dogGo = null; return; }
+    if (W.dlg || W.over || H.blocked()) return;
+    W.idleMs = (W.idleMs || 0) + dt;
+    if (W.nudge || W.idleMs < (W.nudgeMs || NUDGE_MS)) return;
+    const e = nextGoal();
+    W.nudge = { e: e || null, t: W.t };
+    if (!e) { const b = $('#rpg-go'); if (b) b.classList.add('pulse'); return caption('You are ready to choose. Press "Show my ways out" to see every way to go on.', '➜'); }
+    if (W.dog) { const a = World.approach(WORLD, W.mapId, W.grid, { x: W.dog.x, y: W.dog.y }, e); if (a && a.path.length) { W.dogGo = { path: a.path, i: 0, prog: 0 }; Sfx.play('bark'); W.dogFx = { k: '!', t: W.t }; } }
+    caption(W.dogGo ? 'Bori runs ahead. He wants to show you something. Follow him, or press "Next step".' : 'Not sure what to do? Follow the arrow, or press "Next step".', '➜');
+  }
+  /* Bori walks on his own while he leads the way, and waits there until you come close */
+  function dogTick(dt) {
+    const g = W.dogGo, q = W.dog; if (!g || !q) return;
+    if (g.i >= g.path.length) { if (Math.max(Math.abs(W.p.x - q.x), Math.abs(W.p.y - q.y)) <= 2) W.dogGo = null; return; }
+    const [nx, ny] = g.path[g.i]; g.prog += dt / 170;
+    if (nx !== q.x) q.flip = nx > q.x;
+    if (g.prog >= 1) { q.x = q.tx = q.fx = nx; q.y = q.ty = q.fy = ny; g.prog = 0; g.i++; if (g.i >= g.path.length) { Sfx.play('bark'); W.dogFx = { k: '!', t: W.t }; } }
+    else { q.fx = q.x + (nx - q.x) * g.prog; q.fy = q.y + (ny - q.y) * g.prog; }
   }
   /* what the feet land on, for the sound of a step */
   function groundOf(x, y) { const ch = W.m.rows[y][x], L = W.m.look; return ch === '=' ? 'wood' : (ch === ',' || ch === '+') ? (L.path === 'stone' ? 'stone' : 'dirt') : L.base === 'plaza' ? 'stone' : L.base; }
@@ -223,14 +248,19 @@ const RPG = (function () {
     }
   }
   function gateDir(e) { return e.x === 0 ? 'left' : e.x + e.w === WORLD.cols ? 'right' : e.y === 0 ? 'up' : e.y + e.h === WORLD.rows ? 'down' : null; }
+  function redX(c, x, y) { c.fillStyle = '#0a0a12'; c.fillRect(x - 1, y - 1, 11, 11); c.fillStyle = '#ff3b5c'; for (let i = 0; i < 9; i++) { c.fillRect(x + i, y + i, 1, 1); c.fillRect(x + 8 - i, y + i, 1, 1); if (i < 8) { c.fillRect(x + i + 1, y + i, 1, 1); c.fillRect(x + 7 - i, y + i, 1, 1); } } }
+  /* a coin with a square hole, like the cash coins of China */
+  function coinMark(c, x, y) { c.fillStyle = '#0a0a12'; c.fillRect(x, y - 1, 5, 7); c.fillRect(x - 1, y, 7, 5); c.fillStyle = '#ffd23f'; c.fillRect(x, y, 5, 5); c.fillStyle = '#fff6b8'; c.fillRect(x, y, 2, 1); c.fillRect(x, y, 1, 2); c.fillStyle = '#0a0a12'; c.fillRect(x + 2, y + 2, 1, 1); }
+  function arrowMark(c, cx, y, color) { c.fillStyle = '#0a0a12'; c.fillRect(cx - 4, y - 1, 8, 6); c.fillRect(cx - 6, y + 4, 12, 4); c.fillRect(cx - 4, y + 7, 8, 3); c.fillRect(cx - 2, y + 9, 4, 3); c.fillStyle = color; c.fillRect(cx - 3, y, 6, 4); c.fillRect(cx - 5, y + 4, 10, 2); c.fillRect(cx - 3, y + 6, 6, 2); c.fillRect(cx - 1, y + 8, 2, 2); }
   function drawGate(c, e, t) {
     const a = still() ? .85 : .55 + .35 * Math.sin(t / 300), dir = gateDir(e);
-    if (dir) { for (const [x, y] of World.tiles(WORLD, e)) chevrons(c, x * T, y * T, dir, a); return; }
+    if (dir) { for (const [x, y] of World.tiles(WORLD, e)) chevrons(c, x * T, y * T, dir, a); if ((W.dead || {})[e.id]) redX(c, e.x * T + (e.w * T >> 1) - 4, e.y * T + (e.h * T >> 1) - 4); return; }
     c.fillStyle = `rgba(255,159,28,${a})`;
     const x0 = e.x * T, y0 = e.y * T, w = e.w * T, h = e.h * T;
     for (let i = 0; i < w; i += 4) { c.fillRect(x0 + i, y0, 2, 1); c.fillRect(x0 + i + 1, y0 + h - 1, 2, 1); }
     for (let i = 0; i < h; i += 4) { c.fillRect(x0, y0 + i, 1, 2); c.fillRect(x0 + w - 1, y0 + i + 1, 1, 2); }
     chevrons(c, x0 + (w >> 1) - 8, y0 + (h >> 1) - 8, 'down', a);
+    if ((W.dead || {})[e.id]) redX(c, x0 + (w >> 1) - 4, y0 + (h >> 1) - 4);
   }
   function render(c, v, cam) {
     const t = W.t, S = H.state(), p = W.p, calm = still(), h = World.heard(S, W.mapId);
@@ -375,18 +405,30 @@ const RPG = (function () {
         if (!st[e.id]) c.drawImage(Art.bubble(), cx - 5, top + bob);
         else { const k = W.pop && W.pop.id === e.id ? Math.min(1, (t - W.pop.t) / 260) : 1; sealMark(c, cx - 4, Math.round(top + 2 - (1 - k) * 6), !!st[e.id].t); }
       } else if (((e.card && !got.includes(e.card)) || (e.sight && !h['_s' + e.sight])) && !S.pre && Math.max(Math.abs(e.x + (e.w >> 1) - W.p.x), Math.abs(e.y - W.p.y)) <= 5) sparkle(c, cx + (e.kind === 'bld' ? 0 : 3), (e.kind === 'bld' ? e.y * T + 2 : top + 3) + bob, t, calm);
+      if (!S.pre && e.kind !== 'gate') {
+        const tr = S.tr || {}, k = e.trade, deal = tr.deal && tr.deal.at === W.mapId;
+        if ((W.dead || {})[e.id]) redX(c, cx + 3, top - 2 + bob);
+        else if (e.silkboard || ((k === 'a' || k === 'b') && !deal) || (k === 'dye' && !tr.dye) || ((k === 'dyebuy' || k === 'dyer') && tr.dye === 1)) coinMark(c, cx - 2, top + 3 + bob);
+        else if (k === 'clue' && !h._clue) sparkle(c, cx + 3, top + 3 + bob, t, calm);
+      }
+      if (W.nudge && W.nudge.e === e) arrowMark(c, cx, top - 12 + (calm ? 0 : Math.round(Math.sin(t / 160) * 2)), '#19e3ff');
       if (S.pre && e.lottery) { const b2 = calm ? 0 : Math.round(Math.sin(t / 160) * 2); c.fillStyle = '#ff9f1c'; c.fillRect(cx - 3, top - 6 + b2, 6, 4); c.fillRect(cx - 5, top - 2 + b2, 10, 2); c.fillRect(cx - 3, top + b2, 6, 2); c.fillRect(cx - 1, top + 2 + b2, 2, 2); }
     }
     if (t < 4200 && !calm) { const bob = Math.round(Math.sin(t / 180) * 1.5); c.fillStyle = '#19e3ff'; c.fillRect(ppx + 5, ppy - 19 + bob, 6, 1); c.fillRect(ppx + 6, ppy - 18 + bob, 4, 1); c.fillRect(ppx + 7, ppy - 17 + bob, 2, 1); }
     c.setTransform(1, 0, 0, 1, 0, 0);
     // a way out that is off the picture gets a mark at the edge that points to it
     const vw = v.cols * T, vh = v.rows * T, pulse = calm ? .9 : .6 + .35 * Math.sin(t / 300);
+    const rdyNow = !S.pre && World.ready(WORLD, S, W.mapId);
     for (const e of W.ents) {
-      if (e.kind !== 'gate') continue;
+      const nud = W.nudge && W.nudge.e === e;
+      if (e.kind !== 'gate' && !nud) continue;
       const gx = (e.x + e.w / 2) * T - cam.x, gy = (e.y + e.h / 2) * T - cam.y;
       if (gx > 2 && gx < vw - 2 && gy > 2 && gy < vh - 2) continue;
       const ex = Math.round(clamp(gx, 8, vw - 8)), ey = Math.round(clamp(gy, 8, vh - 8)), dir = gx <= 2 ? 'left' : gx >= vw - 2 ? 'right' : gy <= 2 ? 'up' : 'down';
-      chevrons(c, ex - 8, ey - 8, dir, pulse);
+      if (rdyNow || nud) { c.fillStyle = 'rgba(10,10,18,.78)'; c.fillRect(ex - 9, ey - 9, 18, 18); c.fillStyle = nud ? '#19e3ff' : '#ff9f1c'; c.fillRect(ex - 9, ey - 9, 18, 1); c.fillRect(ex - 9, ey + 8, 18, 1); c.fillRect(ex - 9, ey - 9, 1, 18); c.fillRect(ex + 8, ey - 9, 1, 18); }
+      chevrons(c, ex - 8, ey - 8, dir, rdyNow || nud ? 1 : pulse);
+      if (e.kind !== 'gate') continue;
+      if ((W.dead || {})[e.id]) redX(c, ex - 4, ey - 4);
       const sway = calm ? 0 : Math.round(Math.sin(t / 240) * 1.5);
       if (e.fx === 'bells') { c.drawImage(Art.bell(), dir === 'left' ? ex + 9 : ex - 18, ey - 9 + sway); c.drawImage(Art.bell(), dir === 'left' ? ex + 19 : ex - 28, ey - 1 - sway); }
       if (e.fx === 'voice') { c.globalAlpha = pulse; c.drawImage(Art.bubble(), dir === 'right' ? ex - 21 : ex + 9, ey - 6); c.globalAlpha = 1; }
@@ -411,8 +453,8 @@ const RPG = (function () {
   }
   function showGoal() {
     const S = H.state(), pr = World.progress(WORLD, S, W.mapId), rdy = World.ready(WORLD, S, W.mapId);
-    const carry = World.held(S).filter(i => W.local.includes(i)).map(i => esc(WORLD.items[i].name)), bolts = S.flags.bolts || 0;
-    if (bolts) carry.push(`${bolts} extra ${bolts === 1 ? 'bolt' : 'bolts'} of silk to sell`);
+    const carry = World.held(S).filter(i => W.local.includes(i)).map(i => esc(WORLD.items[i].name)).concat(S.pre ? [] : World.tradeCarry(STORY, S).map(esc));
+    W.dead = deadWays(S);
     const step = (done, html) => `<li class="${done ? 'done' : ''}"><span class="tick" aria-hidden="true"></span><span data-say>${html}</span></li>`;
     let steps = '';
     if (S.pre) steps = step(false, 'Talk to the pass clerk.');
@@ -425,9 +467,32 @@ const RPG = (function () {
     let bar = el.screen.querySelector('.readybar');
     if (!bar) { bar = document.createElement('div'); bar.className = 'readybar'; bar.setAttribute('role', 'status'); el.screen.appendChild(bar); }
     const small = el.screen.clientHeight < 300;
-    bar.hidden = !(rdy && !S.pre); bar.classList.toggle('small', small); bar.textContent = 'Ready! Walk into a glowing exit.';
-    el.goal.innerHTML = journeyStrip() + `<p class="label">Goal here</p><ol class="steps${rdy && !S.pre ? ' ready' : ''}">${steps}</ol>${carry.length ? `<p class="carry">You carry: <b>${carry.join(', ')}</b></p>` : ''}${W.touch ? '' : '<p class="carry">Lost? Press <kbd>G</kbd> to walk to your next step.</p>'}`;
+    bar.hidden = !(rdy && !S.pre); bar.classList.toggle('small', small); bar.textContent = readyText(S);
+    const D = S.pre ? null : Engine.dealHere(STORY, S), market = D ? `<p class="carry market" data-say><span class="roomy">A market is here, if you want it. </span>Silk costs <b>${Engine.silkPrice(STORY, S)}</b> a bale here<span class="roomy">, and two traders sell loads for <b>${esc(D.next)}</b></span>.</p>` : '';
+    el.goal.innerHTML = journeyStrip() + `<p class="label">Goal here</p><ol class="steps${rdy && !S.pre ? ' ready' : ''}">${steps}</ol>${market}${carry.length ? `<p class="carry">You carry: <b>${carry.join(', ')}</b></p>` : ''}`;
+    { const g = $('#rpg-go'); if (g) g.innerHTML = goLabel(S); }
   }
+  /* The ready banner says how choices are made in this place: some are people to join, and some are exits to walk into. */
+  function readyText(S) {
+    const gates = W.ents.filter(e => e.kind === 'gate'), people = W.ents.some(e => e.kind !== 'gate' && World.offers(WORLD, S, e).some(o => o.kind !== 'back'));
+    const keyed = gates.reduce((a, g) => a.concat(...g.rules.map(r => r.has)), []);
+    if (!gates.length) return 'Ready! Talk to the one you trust to choose.';
+    if (keyed.length) return keyed.some(i => World.has(S, i)) ? 'Ready! Walk into a glowing exit.' : 'Ready! Talk to the one you trust. Then use a glowing exit.';
+    return people ? 'Ready! Talk to someone, or walk into a glowing exit.' : 'Ready! Walk into a glowing exit.';
+  }
+  /* every way to make the choice here, and the ones that already cost a life */
+  function waysOut(S) {
+    const tried = Engine.triedAt(S, W.sceneId).c, gates = W.ents.filter(e => e.kind === 'gate'), out = [];
+    for (const e of W.ents) {
+      if (e.kind === 'gate') { const r = World.gateRule(WORLD, S, e); out.push({ e, label: `Walk to ${lower(e.name)}.`, dead: !!(r && r.choice && tried.includes(r.choice)) }); continue; }
+      const mine = World.offers(WORLD, S, e).filter(o => o.kind !== 'back'); if (!mine.length) continue;
+      const ends = o => o.offer.choice ? [o.offer.choice] : o.offer.item ? gates.reduce((a, g) => a.concat(g.rules.filter(r => r.has.includes(o.offer.item) && r.choice).map(r => r.choice)), []) : [];
+      const dead = mine.every(o => { const c = ends(o); return c.length > 0 && c.every(x => tried.includes(x)); });
+      out.push({ e, label: `Talk to ${lower(e.name)}.`, dead });
+    }
+    return out;
+  }
+  const deadWays = S => S.pre ? {} : waysOut(S).reduce((a, w) => { if (w.dead) a[w.e.id] = 1; return a; }, {});
   /* where you are on the whole road: Khanbaliq on the right, Constantinople on the left, as on a map */
   function journeyStrip() {
     const S = H.state(), route = S.route, P = STORY.places, scs = E2 => E2.map(id => STORY.scenes[id].place);
@@ -449,10 +514,11 @@ const RPG = (function () {
     k.innerHTML = W.touch ? `<span class="kc-lab">Tap to walk. Tap a person to talk.</span>`
       : `<span class="kc-pad">${tri('up')}<span class="kc-row">${tri('left')}${tri('down')}${tri('right')}</span></span><span class="kc-lab">Walk</span><kbd class="kc wide">Space</kbd><span class="kc-lab">Talk</span><kbd class="kc">G</kbd><span class="kc-lab">Go to next step</span>`;
   }
+  const goLabel = S => (!S.pre && World.ready(WORLD, S, W.mapId) ? 'Show my ways out' : 'Next step') + (W.touch ? '' : ' <kbd>G</kbd>');
   function showIdle() {
     const hint = '';
     const pad = W.touch ? `<div class="pad"><button type="button" class="pu" data-dir="up" aria-label="Walk up"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M5 1.5 9 8.5H1z"/></svg></button><button type="button" class="pl" data-dir="left" aria-label="Walk left"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M5 1.5 9 8.5H1z"/></svg></button><button type="button" class="pr" data-dir="right" aria-label="Walk right"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M5 1.5 9 8.5H1z"/></svg></button><button type="button" class="pd" data-dir="down" aria-label="Walk down"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M5 1.5 9 8.5H1z"/></svg></button></div>` : '';
-    el.dlg.innerHTML = `<div class="idle">${pad}<div class="idle-main"><p class="hint-line">${hint}</p><button type="button" class="btn act" id="rpg-act" data-rpg="act" disabled>Talk</button></div></div>`;
+    el.dlg.innerHTML = `<div class="idle">${pad}<div class="idle-main"><p class="hint-line">${hint}</p><button type="button" class="btn act" id="rpg-act" data-rpg="act" disabled>Talk</button><button type="button" class="btn quiet go" id="rpg-go" data-rpg="go">${goLabel(H.state())}</button></div></div>`;
     showAct();
   }
   function showAct() {
@@ -487,7 +553,7 @@ const RPG = (function () {
     } else {
       el.dlg.innerHTML = `<div class="dlg ask">${d.head ? `<p class="dlg-name"><span data-say>${esc(d.head)}</span></p>` : ''}<p class="dlg-text" data-say>${H.fmt(d.ask)}</p>
         <div class="dlg-opts">${d.opts.map((o, i) => `<button type="button" class="${o.quiet ? 'btn quiet' : 'choice nb'}${o.done ? ' done' : ''}" data-rpg="opt" data-i="${i}"><span class="num" aria-hidden="true">${i + 1}</span><span data-say>${H.fmt(o.label, true)}</span></button>`).join('')}</div>
-        ${d.foot ? `<p class="dlg-hint" data-say>${esc(d.foot)}</p>` : ''}${!d.focus && !W.touch ? `<p class="dlg-hint">Press a number key to choose.</p>` : ''}</div>`;
+        ${d.foot ? `<p class="dlg-hint" data-say>${esc(d.foot)}</p>` : ''}${!d.focus && !W.touch ? `<p class="dlg-hint">Click an answer, or press its number.</p>` : ''}</div>`;
       if (d.focus) { const b = el.dlg.querySelector('[data-rpg="opt"]:not(.done)'); if (b) try { b.focus({ preventScroll: true }); } catch (e) { /* fine */ } }
     }
     H.spoke();
@@ -554,15 +620,17 @@ const RPG = (function () {
       const gk = 'g_' + W.mapId + '.' + e.id, first = !S.flags[gk];
       const lines = (first ? ['#Only ' + (/^[aeiou]/i.test(STORY.roles[S.role].title) ? 'an ' : 'a ') + STORY.roles[S.role].title.toLowerCase() + ' meets this person. Your rank shapes your road.'] : []).concat(e.lines);
       return say(lines, e, () => {
-        if (!first) return endDlg();
+        if (!first) return e.buys ? buyerAsk(e, gk) : endDlg();
         S.flags[gk] = true; Engine.award(S, 'rank_' + gk, 5, 'Met someone only your rank meets');
         if (e.gift) { if (e.gift.silver) S.silver = Math.max(0, S.silver + e.gift.silver); if (e.gift.hearts) S.hearts = Math.min(Engine.MAX_HEARTS, S.hearts + e.gift.hearts); Sfx.play(e.gift.silver < 0 ? 'wrong' : 'pick'); }
         H.changed();
+        if (e.buys) return buyerAsk(e, gk);
         if (e.giftLine) return say([e.giftLine], null, endDlg);
         endDlg();
       });
     }
     if (e.silkboard) return silkBoard(e);
+    if (e.trade) return tradeTalk(e);
     if (e.rankLine && e.rankLine[S.role]) { const h = World.heard(S, W.mapId); if (!h['_k' + e.id]) { h['_k' + e.id] = 1; H.changed(); return say([e.rankLine[S.role]], e, () => interact(e)); } }
     if (e.claim) return meet(e);
     if (e.recall) {
@@ -588,7 +656,7 @@ const RPG = (function () {
     const qs = Object.keys(e.asks), n = qs.filter(q => a[q]).length;
     const opts = qs.map(q => ({ label: J.q[q], done: !!a[q], run: () => { a[q] = 1; H.changed(); Sfx.play('ask'); say([e.asks[q]], e, () => menu(e)); } }));
     opts.push({ label: st ? 'Change my stamp.' : 'Stamp this source.', done: !!st, run: () => (n ? sortThen(e, () => verdict(e)) : say(['#' + WORLD.askFirst], null, () => menu(e))) });
-    if (World.ready(WORLD, S, W.mapId)) for (const o of World.offers(WORLD, S, e)) opts.push({ label: o.label, run: () => take(e, o) });
+    if (World.ready(WORLD, S, W.mapId)) for (const o of World.offers(WORLD, S, e)) opts.push({ label: o.label + triedNote(S, e, o), run: () => take(e, o) });
     opts.push({ label: 'Leave', quiet: true, run: endDlg });
     ask('Pick a question to ask.', opts, { head: World.advName(e), focus: true, foot: st ? 'Your stamp: ' + stampText(e, st) : '' });
     const bq = (e.best || []).find(q => !a[q]);
@@ -606,25 +674,28 @@ const RPG = (function () {
   }
   function drawSort() {
     const S = H.state(), o = W.over.sort, e = o.e, rec = S.sortRec, J = WORLD.judge;
-    const placed = Object.keys(e.asks).filter(q => e.sway && sortKey(e, q) in rec && !o.list.slice(o.i).includes(q));
+    const placed = Object.keys(e.asks).filter(q => e.sway && sortKey(e, q) in rec && (!o.list.slice(o.i).includes(q) || q === o.shown));
     const bin = d => placed.filter(q => e.sway[q] === d).map(q => `<li data-say>${H.fmt(e.asks[q])}</li>`).join('') || '<li class="empty">Nothing yet</li>';
     const q = o.list[o.i], done = o.i >= o.list.length;
     setOver(`<p class="label">Sort the evidence</p><h2>${esc(World.advName(e))}</h2><p class="sort-claim" data-say>Claim: ${H.fmt(e.claim)}</p>
       ${done ? `<p class="prompt" data-say>You sorted everything you learned. Look at both piles, then decide: trust or doubt?</p>`
         : `<div class="sort-card" tabindex="-1"><p class="fine">${esc(J.q[q])}</p><p class="sort-fact" data-say>${H.fmt(e.asks[q])}</p></div>
            <p class="prompt" data-say>Does this make the claim more believable or less believable?</p>
-           <div class="sort-btns"><button type="button" class="btn sort-down" data-rpg="sort" data-d="-1"><span aria-hidden="true">◀ </span>Less believable</button><button type="button" class="btn sort-up" data-rpg="sort" data-d="1">More believable<span aria-hidden="true"> ▶</span></button></div>
-           ${o.miss ? `<p class="match no" role="alert" data-say>Not quite. ${esc(WORLD.sortHint[q])}</p>` : ''}`}
+           ${o.shown ? `<p class="match teach" role="alert" data-say>This fact makes the claim <b>${e.sway[q] > 0 ? 'more' : 'less'} believable</b>. ${esc((e.sway[q] > 0 ? J.yes : J.no)[q])} It is in the right pile now.</p><div class="sort-btns"><button type="button" class="btn" data-rpg="sort" data-d="0">Next fact</button></div>`
+             : `<div class="sort-btns"><button type="button" class="btn sort-down" data-rpg="sort" data-d="-1"><span aria-hidden="true">◀ </span>Less believable</button><button type="button" class="btn sort-up" data-rpg="sort" data-d="1">More believable<span aria-hidden="true"> ▶</span></button></div>
+           ${o.miss ? `<p class="match no" role="alert" data-say>Not quite. ${esc(WORLD.sortHint[q])}</p>` : ''}`}`}
       <div class="sort-bins"><div class="bin bin-down"><p class="label">Less believable</p><ul>${bin(-1)}</ul></div><div class="bin bin-up"><p class="label">More believable</p><ul>${bin(1)}</ul></div></div>
       <div class="row">${done ? `<button type="button" class="btn" data-rpg="sortdone">Stamp this source</button>` : `<span class="fine">Keys: left arrow for less, right arrow for more.</span>`}</div>`);
-    const b = el.over.querySelector(done ? '[data-rpg="sortdone"]' : '.sort-card'); if (b) try { b.focus({ preventScroll: true }); } catch (x) { /* fine */ }   // focus the fact, never one answer
+    const b = el.over.querySelector(done ? '[data-rpg="sortdone"]' : o.shown ? '[data-rpg="sort"]' : '.sort-card'); if (b) try { b.focus({ preventScroll: true }); } catch (x) { /* fine */ }   // focus the fact, never one answer
   }
   function sortPick(d) {
     const S = H.state(), o = W.over && W.over.sort; if (!o || o.i >= o.list.length) return;
+    if (o.shown) { o.shown = null; o.i++; o.miss = false; o.n = 0; return drawSort(); }     // "Next fact" after the game showed the right pile
     const q = o.list[o.i], ok = o.e.sway[q] === d, k = sortKey(o.e, q);
     if (!(k in S.sortRec)) S.sortRec[k] = ok ? 1 : 0;
     H.changed();
-    if (ok) { Sfx.play('right'); o.i++; o.miss = false; } else { Sfx.play('wrong'); o.miss = true; }
+    if (ok) { Sfx.play('right'); o.i++; o.miss = false; o.n = 0; }
+    else { Sfx.play('wrong'); o.miss = true; o.n = (o.n || 0) + 1; if (o.n >= 2) o.shown = q; }
     drawSort();
   }
   function sortDone() { const o = W.over && W.over.sort; if (!o) return; W.over.since = 0; closeOver(); o.cb(); }
@@ -637,7 +708,10 @@ const RPG = (function () {
   }
   function evidence(e, t) {
     const S = H.state(), a = World.asked(S, W.mapId, e.id), J = WORLD.judge, all = Object.keys(e.asks), qs = all.filter(q => a[q]);
-    ask('Pick your best evidence.', qs.map(q => ({ label: (t ? J.yes : J.no)[q], run: () => stamp(e, t, q) })).concat([{ label: 'Back', quiet: true, run: () => verdict(e) }]),
+    /* trust is argued from the pile that made the claim more believable, and doubt from the pile that made it less */
+    const pile = qs.filter(q => !e.sway || e.sway[q] === (t ? 1 : -1));
+    if (!pile.length) return ask(`Nothing in your piles makes this claim ${t ? 'more' : 'less'} believable. Look at how you sorted the facts.`, [{ label: t ? 'I doubt this source after all.' : 'I trust this source after all.', run: () => evidence(e, t ? 0 : 1) }, { label: 'Back', quiet: true, run: () => verdict(e) }], { head: World.advName(e) + ': ' + (t ? 'Trust' : 'Doubt') });
+    ask(`Pick your best evidence from your "${t ? 'More' : 'Less'} believable" pile.`, pile.map(q => ({ label: (t ? J.yes : J.no)[q], run: () => stamp(e, t, q) })).concat([{ label: 'Back', quiet: true, run: () => verdict(e) }]),
       { head: World.advName(e) + ': ' + (t ? 'Trust' : 'Doubt'), foot: qs.length < all.length ? 'Each question you ask unlocks one more kind of evidence.' : '' });
   }
   function stamp(e, t, q) {
@@ -690,8 +764,11 @@ const RPG = (function () {
     const S = H.state(), list = World.offers(WORLD, S, e);
     if (!list.length) return endDlg();
     if (!World.ready(WORLD, S, W.mapId)) return say(['#' + WORLD.talkFirst], null, endDlg);
-    ask('What do you do?', list.map(o => ({ label: o.label, run: () => take(e, o) })).concat([{ label: 'Not now', quiet: true, run: endDlg }]));
+    ask('What do you do?', list.map(o => ({ label: o.label + triedNote(S, e, o), run: () => take(e, o) })).concat([{ label: 'Not now', quiet: true, run: endDlg }]));
   }
+  /* a way that already cost a life says so */
+  const TRIED = ' ✗ You tried this, and it cost a life.';
+  function triedNote(S, e, o) { return o.kind !== 'back' && (W.dead || {})[e.id] ? TRIED : ''; }
   const chip = (id, sign) => `<span class="chip ${sign > 0 ? 'plus' : 'minus'}">${sign > 0 ? '+' : '−'} ${esc(WORLD.items[id].name)}</span>`;
   function take(e, o) {
     const S = H.state();
@@ -702,8 +779,9 @@ const RPG = (function () {
       return say(said, null, endDlg, chip(f.item, 1) + before.filter(i => !after.includes(i)).map(i => chip(i, -1)).join(''));
     }
     if (f.needs && !World.has(S, f.needs)) return say([f.lack], null, endDlg);
-    W.dlg = null;
-    if (f.relay) H.relayStop(); else H.commit(f.choice);
+    const go = () => { W.dlg = null; if (f.relay) H.relayStop(); else H.commit(f.choice); };
+    if (f.choice && Engine.triedAt(S, W.sceneId).c.includes(f.choice)) return ask('You tried this before, and it cost a life. Do you do it again?', [{ label: 'No. Show me the other ways.', run: () => { endDlg(); waysMenu(); } }, { label: 'Yes. I do it again.', run: go }]);
+    go();
   }
   function openGate(e) {
     const S = H.state(); W.path = []; W.goal = null; W.keys = []; W.pad = null;
@@ -712,7 +790,11 @@ const RPG = (function () {
     if (!World.ready(WORLD, S, W.mapId)) return say(['#' + WORLD.locked], null, back);
     const r = World.gateRule(WORLD, S, e);
     if (r.msg) return say(['#' + r.msg], null, back);
-    ask(r.ask, [{ label: 'Yes', run: () => { W.dlg = null; Sfx.play('gate'); if (r.road) H.road(r.road); else H.commit(r.choice); } }, { label: 'Not yet', quiet: true, run: back }]);
+    const tried = r.choice && Engine.triedAt(S, W.sceneId).c.includes(r.choice);
+    const yes = { label: tried ? 'Yes. I go this way again.' : 'Yes', run: () => { W.dlg = null; Sfx.play('gate'); if (r.road) H.road(r.road); else H.commit(r.choice); } };
+    /* a way that already cost a life takes a second look: the first answer turns back and shows the other ways */
+    if (tried) return ask('You tried this way before, and it cost a life. ' + r.ask, [{ label: 'No. Show me the other ways.', run: () => { endDlg(); waysMenu(); } }, yes]);
+    ask(r.ask, [yes, { label: 'Not yet', quiet: true, run: back }]);
   }
   function act() {
     if (!W || busy() || W.p.moving) return;
@@ -754,33 +836,105 @@ const RPG = (function () {
         <p class="jr-stamp" data-say>${mine ? 'Your stamp: ' + esc(stampText(e, mine)) : 'You have not stamped this source yet.'}</p></div>`; }).join('') : `<p data-say>You have not talked to a source here yet.</p>`}
       <p class="label">Real sources you have matched here</p>
       ${srcs.length ? srcs.map(e => H.sourceCard(sc.sources[e.idx].id, sc.sources[e.idx].says)).join('') : `<p data-say>You have not matched a real source here yet.</p>`}
+      <p class="label">Trade</p>${H.tradeSummary(World.heard(S, W.mapId)._clue)}
       <p class="label">Ledger</p>${ledgerHtml()}
       <p class="label">Curiosities</p><p data-say>${curioText()}</p>
       <p class="label">Your diary</p>${diaryHtml(S)}
       <p class="label">Passport stamps</p>${stampsHtml(S)}
-      <p class="label">How to earn points</p><ul class="ptsrules"><li><b>+10</b> a strong decision on your first try. <b>−5</b> a weak one.</li><li><b>+5</b> a source judged right. <b>−2</b> one judged wrong.</li><li><b>+5</b> a real source matched. <b>−2</b> a wrong match.</li><li><b>+2</b> a fact sorted right. <b>−1</b> a fact sorted wrong.</li><li><b>+5</b> new goods. <b>+15</b> a curiosity. <b>+3</b> a new sight card.</li><li><b>+10</b> Bori joins you. <b>+5</b> someone only your rank meets. <b>+25</b> some achievements.</li><li><b>−15</b> each life you lose.</li></ul><p class="fine">Your stamps are scored when you choose your way out of a place.</p>`;
+      <p class="label">How to earn points</p><ul class="ptsrules"><li><b>+10</b> a strong decision on your first try. <b>−5</b> a weak one.</li><li><b>+5</b> a source judged right. <b>−2</b> one judged wrong.</li><li><b>+5</b> a real source matched. <b>−2</b> a wrong match.</li><li><b>+2</b> a fact sorted right. <b>−1</b> a fact sorted wrong.</li><li><b>+5</b> new goods. <b>+15</b> a curiosity. <b>+3</b> a new sight card.</li><li><b>+10</b> Bori joins you. <b>+5</b> someone only your rank meets. <b>+25</b> some achievements.</li><li><b>−15</b> each life you lose. The same deadly way, tried again, costs no more points.</li><li><b>+1</b> at the end of the road for every piece of silver you hold, and for every piece your silk and goods sell for.</li></ul><p class="fine">Your stamps are scored when you choose your way out of a place.</p>`;
   }
-  /* ---------- silk trade ---------- */
-  function silkBoard(e) {
-    const S = H.state(), here = WORLD.silkPrice[W.mapId], b = S.flags.bolts || 0, east = here <= 1;
-    Sfx.play('look');
-    const lines = [`>The board shows a bolt of silk and ${here === 1 ? 'one coin' : here + ' coins'}. Here, one bolt sells for ${here}.`, '#Silk costs more the farther west it goes. Every trader on the way adds to the price.'];
-    say(lines, null, () => {
-      const opts = [];
-      if (east && b < WORLD.silkBuy && S.silver >= here) opts.push({ label: `Buy a bolt to sell in the west. It costs ${here}.`, run: () => {
-        S.silver -= here; S.flags.bolts = b + 1; S.flags.boughtSilk = 1; H.changed(); Sfx.play('pick'); showGoal();
-        say(['>You buy a bolt of silk and tie it onto your load.', `#You carry ${b + 1} extra ${b ? 'bolts' : 'bolt'}. Silk sells for much more in the west, but now you have less money for the road.`], null, endDlg); } });
-      if (!east && b > 0) opts.push({ label: `Sell my ${b} ${b === 1 ? 'bolt' : 'bolts'} for ${here} each.`, run: () => {
-        S.silver += here * b; S.flags.bolts = 0; S.flags.soldSilk = (S.flags.soldSilk || 0) + here * b; if (here >= 4) { S.flags.soldWest = 1; Engine.award(S, 'a_silk', 25, 'Achievement: Silk trader'); } H.changed(); Sfx.play('right'); showGoal();
-        say([`>You sell your silk for ${here * b}.`, here >= 4 ? '#You bought cheap in the east and sold high in the west. That is how silk traders grew rich.' : '#You made a little. Farther west, silk sells for more.'], null, endDlg); } });
-      if (!opts.length) {
-        if (east && b >= WORLD.silkBuy) return say(['#Your camels cannot carry any more extra silk.'], null, endDlg);
-        if (east) return say(['#You do not have enough money to buy a bolt here.'], null, endDlg);
-        return endDlg();
-      }
-      opts.push({ label: 'Leave', quiet: true, run: endDlg });
-      ask('Do you want to trade silk?', opts, { head: 'Silk prices' });
+  /* ---------- trading ----------
+     Every town has a silk market, two traders with one load each for the next stop, and something that shows
+     which load the next stop wants. The rules and the numbers are in the engine and the story file. */
+  const TR = () => STORY.trade;
+  const money = n => World.money(n, H.moneyWord() !== 'Silver');
+  const bales = n => n + (n === 1 ? ' bale' : ' bales');
+  const traded = (snd) => { H.changed(); Sfx.play(snd || 'pick'); showGoal(); };
+  /* what happened on the way in: wages, and the side load that was sold here */
+  function arriveNews() {
+    const S = H.state(), L = [], h = World.heard(S, W.mapId);
+    if (S.news && S.news.at === S.scene && !S.news.shown) { S.news.shown = 1; L.push(...World.tradeNews(STORY, S, money)); }
+    if (Engine.dyeHere(STORY, S) === 'buyer' && S.tr.dye === 1 && !h._call) { h._call = 1; L.push(TR().purple.call); }
+    if (L.length) { H.changed(); Sfx.play('pick'); showGoal(); }
+    say(L, null, deathHelp);
+  }
+  /* after two lives lost in one place, the help opens by itself */
+  function deathHelp() {
+    const S = H.state(), rec = Engine.triedAt(S, W.sceneId); S.helped = S.helped || {};
+    /* the help first, and then the list of ways out, with the ways not yet tried at the top */
+    if (rec.n >= 2 && S.helped[W.sceneId] !== rec.n) { S.helped[W.sceneId] = rec.n; H.changed(); W.dlg = null; showDlg(); return openOver('why', H.whyHelp(W.sceneId), () => (World.ready(WORLD, S, W.mapId) ? waysMenu() : endDlg())); }
+    endDlg();
+  }
+  function tradeTalk(e) {
+    const k = e.trade;
+    if (k === 'clue') { const S = H.state(), D = Engine.dealHere(STORY, S); World.heard(S, W.mapId)._clue = 1; H.changed(); return say(D.clue, e, endDlg); }
+    if (k === 'a' || k === 'b') return dealTalk(e, k);
+    if (k === 'dye') return dyeSeller(e);
+    if (k === 'dyebuy') return dyeBuyer(e);
+    return dyeMaster(e);
+  }
+  function dealTalk(e, k) {
+    const S = H.state(), D = Engine.dealHere(STORY, S), g = D[k], other = D[k === 'a' ? 'b' : 'a'], T = TR().text;
+    say([g.pitch], e, () => {
+      const mine = Engine.dealHere(STORY, S).mine, opts = [], lo = g.load[0].toLowerCase() + g.load.slice(1);
+      if (!mine && S.silver >= D.cost) opts.push({ label: `Buy ${lo} for ${money(D.cost)}.`, run: () => { Engine.takeDeal(STORY, S, k); traded(); say(['>You tie the load onto a camel.', '#' + T.one], null, endDlg); } });
+      if (mine === k) opts.push({ label: `Give it back and take my ${money(D.cost)} back.`, run: () => { Engine.dropDeal(STORY, S); traded(); endDlg(); } });
+      if (mine && mine !== k) opts.push({ label: `Swap my ${other.name} for ${g.name}.`, run: () => { Engine.takeDeal(STORY, S, k); traded(); say([`>You hand back the ${other.name} and load the ${g.name}.`], null, endDlg); } });
+      opts.push({ label: 'Not now', quiet: true, run: endDlg });
+      const heardClue = World.heard(S, W.mapId)._clue;
+      ask(`${g.load} costs ${money(D.cost)}. It will be sold for you in ${D.next}.`, opts, { head: e.name, foot: !mine && S.silver < D.cost ? T.poor : mine === k ? 'You carry this load now.' : heardClue ? '' : T.first });
     });
+  }
+  function silkBoard(e) {
+    const S = H.state(), p = Engine.silkPrice(STORY, S), lines = [TR().text.board + ` Here, one bale costs ${money(p)}.`];
+    Sfx.play('look');
+    if (Object.keys(S.tr.seen).length >= 2 && !S.silkTip) { S.silkTip = 1; H.changed(); lines.push('#' + TR().text.seen); }
+    say(lines, null, () => silkMenu());
+  }
+  function silkMenu(note) {
+    const S = H.state(), p = Engine.silkPrice(STORY, S), tr = S.tr, max = Engine.silkMax(STORY, S), T = TR().text, opts = [];
+    const again = (n, word) => { traded(); silkMenu(`You ${word} ${bales(n)}.`); };
+    if (max >= 1) opts.push({ label: `Buy 1 bale for ${money(p)}.`, run: () => again(Engine.buySilk(STORY, S, 1), 'bought') });
+    if (max >= 2) opts.push({ label: `Buy ${max} bales for ${money(max * p)}.`, run: () => again(Engine.buySilk(STORY, S, max), 'bought') });
+    if (tr.silk >= 1) opts.push({ label: `Sell 1 bale for ${money(p)}.`, run: () => again(Engine.sellSilk(STORY, S, 1), 'sold') });
+    if (tr.silk >= 2) opts.push({ label: `Sell all ${tr.silk} bales for ${money(tr.silk * p)}.`, run: () => again(Engine.sellSilk(STORY, S, tr.silk), 'sold') });
+    if (tr.purple >= 1) opts.push({ label: `Sell 1 purple bale for ${money(p)}.`, run: () => { Engine.sellSilk(STORY, S, 1, true); traded(); silkMenu(T.market); } });
+    opts.push({ label: 'Leave', quiet: true, run: endDlg });
+    const have = `You have ${money(S.silver)}. You carry ${bales(tr.silk)} of silk${tr.purple ? ` and ${bales(tr.purple)} of purple silk` : ''}.`;
+    ask(have, opts, { head: 'The silk market', foot: note || (max < 1 ? (Engine.silkRoom(STORY, S) < 1 ? T.full : T.poor) : tr.purple ? T.market : '') });
+  }
+  function dyeSeller(e) {
+    const S = H.state(), Y = TR().dye, P = TR().purple;
+    say(P.pitch, e, () => {
+      const opts = [];
+      if (!S.tr.dye && S.silver >= Y.cost) opts.push({ label: `Buy a bundle of purple root for ${money(Y.cost)}.`, run: () => { Engine.buyDye(STORY, S); traded(); say([P.got], null, endDlg); } });
+      if (S.tr.dye === 1) opts.push({ label: `Give the root back and take my ${money(Y.cost)} back.`, run: () => { Engine.returnDye(STORY, S); traded(); endDlg(); } });
+      opts.push({ label: 'Not now', quiet: true, run: endDlg });
+      ask(`A bundle of purple root costs ${money(Y.cost)}.`, opts, { head: e.name, foot: !S.tr.dye && S.silver < Y.cost ? TR().text.poor : S.tr.dye === 1 ? 'You carry the purple root now.' : '' });
+    });
+  }
+  function dyeBuyer(e) {
+    const S = H.state(), Y = TR().dye, P = TR().purple;
+    if (S.tr.dye !== 1) return say(P.buyerIdle, e, endDlg);
+    say(P.offer, e, () => ask('Do you sell your purple root?', [
+      { label: `Sell the purple root for ${money(Y.offer)}.`, run: () => { Engine.sellDye(STORY, S); traded(); say([P.sold], null, endDlg); } },
+      { label: 'Keep the purple root.', quiet: true, run: endDlg }], { head: e.name }));
+  }
+  function dyeMaster(e) {
+    const S = H.state(), P = TR().purple, tr = S.tr;
+    if (tr.dye !== 1) return say(tr.dye === 3 ? P.dyerDone : P.dyerIdle, e, endDlg);
+    if (!tr.silk) return say(P.dyerNoSilk, e, endDlg);
+    say(P.dyerAsk, e, () => ask('Do you give the dyer your purple root?', [
+      { label: `Yes. Dye my ${bales(tr.silk)} of silk purple.`, run: () => { Engine.useDye(STORY, S); traded('right'); say([P.dyed, '#' + P.after], null, endDlg); } },
+      { label: 'Not now', quiet: true, run: endDlg }], { head: e.name }));
+  }
+  /* a merchant-only buyer: a quick sale now, at the cost of a bale to sell farther west */
+  function buyerAsk(e, gk) {
+    const S = H.state();
+    if (S.flags['sold_' + gk] || S.tr.silk < 1) return endDlg();
+    ask(`Do you sell one bale of silk for ${money(e.buys)}?`, [
+      { label: `Yes. Sell one bale for ${money(e.buys)}.`, run: () => { S.tr.silk--; S.silver += e.buys; S.flags['sold_' + gk] = true; traded(); say([e.giftLine], null, endDlg); } },
+      { label: 'No. I keep my silk.', quiet: true, run: endDlg }], { head: e.name });
   }
   /* ---------- the world answers back ---------- */
   function animalNear(x, y) {
@@ -897,7 +1051,8 @@ const RPG = (function () {
     const money = `${S.silver} ${paper ? (S.silver === 1 ? 'paper note' : 'paper notes') : (S.silver === 1 ? 'piece of silver' : 'pieces of silver')}`;
     return `<h2 class="over-h">Bag</h2><ul class="bag">
       <li><b data-say>${esc(money)}</b><span data-say>${paper ? `Paper money with the Great Khan's seal.` : `Small pieces of silver.`}</span></li>
-      ${ids.map(id => `<li><b data-say>${esc(WORLD.items[id].name)}</b><span data-say>${H.fmt(WORLD.items[id].desc)}</span></li>`).join('')}</ul>`;
+      ${ids.map(id => `<li><b data-say>${esc(WORLD.items[id].name)}</b><span data-say>${H.fmt(WORLD.items[id].desc)}</span></li>`).join('')}
+      ${World.tradeCarry(STORY, S).map(x => `<li><b data-say>${esc(x[0].toUpperCase() + x.slice(1))}</b><span data-say>Trade goods. Your journal has the details.</span></li>`).join('')}</ul>`;
   }
 
   /* ---------- input ---------- */
@@ -953,6 +1108,7 @@ const RPG = (function () {
     else if (a === 'match') tryMatch(b.dataset.a);
     else if (a === 'sort') sortPick(+b.dataset.d);
     else if (a === 'sortdone') sortDone();
+    else if (a === 'go') { if (!W.dlg && !W.over) goNext(); }
     else if (!W.dlg && !W.over && a === 'journal') openOver('journal', journal());
     else if (!W.dlg && !W.over && a === 'bag') openOver('bag', bag());
   }
@@ -984,8 +1140,14 @@ const RPG = (function () {
   function goNext() {
     if (W.dlg || W.over) return;
     const e = nextGoal();
-    if (!e) { say(['#You have judged every source here. Now make your choice: walk into one of the glowing exits. Each exit is a different choice, and the road goes on west.'], null, endDlg); return; }
-    walkTo(e.x, e.y);
+    W.nudge = null;
+    if (e) return walkTo(e.x, e.y);
+    waysMenu();
+  }
+  function waysMenu() {
+    const S = H.state(), ways = waysOut(S).sort((a, b) => a.dead - b.dead);
+    const go = w => { endDlg(); if (w.e.kind === 'gate') { const tl = World.tiles(WORLD, w.e).find(([x, y]) => World.pathTo(WORLD, W.mapId, W.grid, { x: W.p.x, y: W.p.y }, x, y)); if (tl) walkTo(tl[0], tl[1]); } else walkTo(w.e.x, w.e.y); };
+    ask('You have judged every source. Each way out is a different choice. Where do you go?', ways.map(w => ({ label: w.label + (w.dead ? TRIED : ''), run: () => go(w) })).concat([{ label: 'Stay here for now', quiet: true, run: endDlg }]), { head: 'Ways out', focus: true });
   }
   function walkTo(tx, ty, inTile) {
     const p = W.p, from = p.moving ? { x: p.tx, y: p.ty } : { x: p.x, y: p.y };
@@ -1006,6 +1168,10 @@ const RPG = (function () {
   const test = {
     state: () => H && H.state(),
     faith() { W.faithAt = 0; },
+    nudge(ms) { W.nudgeMs = ms === undefined ? 1 : ms; W.idleMs = ms === undefined ? 5 : 0; },
+    nudged: () => W && { on: !!W.nudge, to: W.nudge && W.nudge.e ? W.nudge.e.id : null, dogGo: !!W.dogGo, dog: W.dog ? [W.dog.x, W.dog.y] : null },
+    ways: () => W ? waysOut(H.state()).map(w => ({ id: w.e.id, label: w.label, dead: w.dead })) : [],
+    banner: () => W ? readyText(H.state()) : '',
     chatter() { W.chatAt = 0; W.capBusy = 0; W.dlg = null; },
     ent: id => W && W.byId[id],
     sorting: () => W && W.over && W.over.sort ? { left: W.over.sort.list.length - W.over.sort.i, miss: W.over.sort.miss } : null,

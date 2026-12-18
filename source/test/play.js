@@ -71,7 +71,7 @@ const URL = 'http://localhost:8765/index.html';
   const pts0 = await pts();
   await p.evaluate(() => { const S = RPG.test.state(); S.eggs = (S.eggs || []).filter(x => x !== 'houseB'); }); await sleep(100);
   const popTxt = () => p.evaluate(() => [...document.querySelectorAll('.pts-pop')].map(x => x.innerText).join(' | '));
-  await p.evaluate(() => { const S = RPG.test.state(); S.deaths++; RPG.test.state(); }); await p.evaluate(() => { document.querySelector('[data-act="mode"]').click(); document.querySelector('[data-act="mode"]').click(); }); await sleep(400); await clear();
+  await p.evaluate(() => { const S = RPG.test.state(); S.deaths++; S.dpen = (S.dpen || 0) + 1; }); await p.evaluate(() => { document.querySelector('[data-act="mode"]').click(); document.querySelector('[data-act="mode"]').click(); }); await sleep(400); await clear();
   ok(/−15 Lost a life/.test(await popTxt()) && (await pts()) === Math.max(0, pts0 - 15), `the points counter shows a loss as it happens (${pts0} to ${await pts()})`);
   await sleep(3400);
   await p.evaluate(() => RPG.test.go('stray')); await sleep(200);
@@ -137,15 +137,130 @@ const URL = 'http://localhost:8765/index.html';
   await p.evaluate(() => { RPG.test.state().role = 'envoy'; }); await goMap('s1');
   await p.evaluate(() => RPG.test.go('guard')); await sleep(400);
   ok(/bows low/.test(await dlgText()), "the gate guard bows to an envoy's aide"); await clear(); await clear();
-  // silk: buy in the east, sell in the west
-  await p.evaluate(() => { const S = RPG.test.state(); S.silver = 5; S.flags.bolts = 0; });
+  // ---------- trading: silk in every town, two side loads, a clue, and the purple root ----------
+  const st8 = () => p.evaluate(() => { const S = RPG.test.state(); return { silver: S.silver, silk: S.tr.silk, purple: S.tr.purple, dye: S.tr.dye, deal: S.tr.deal, goal: document.querySelector('#rpg-goal').innerText, dlg: (document.querySelector('#rpg-dlg') || {}).innerText || '', hud: document.querySelector('#hud').innerText }; });
+  const readAll = async () => { let out = ''; for (let i = 0; i < 14; i++) { const d = await info(); if (d.dlg !== 'say') break; out += ' ' + await dlgText(); await p.keyboard.press(' '); await sleep(260); } return out.replace(/\s+/g, ' '); };
+  const optN = async re => p.evaluate(src => { const r = new RegExp(src); return [...document.querySelectorAll('#rpg-dlg [data-rpg="opt"]')].findIndex(x => r.test(x.innerText)); }, re.source);
+  const pickOpt = async re => { const i = await optN(re); if (i < 0) return false; await p.click(`#rpg-dlg [data-rpg="opt"][data-i="${i}"]`); await sleep(420); return true; };
+  await p.evaluate(() => { const S = RPG.test.state(); S.role = 'laborer'; S.silver = 5; S.tr.silk = 0; S.tr.deal = null; S.tr.seen = { s1: 1 }; S.silkTip = 0; });
+  ok(/A market is here/.test((await st8()).goal) && /two traders sell loads for Ganzhou/.test((await st8()).goal), 'in a town, the goal panel says that there is a market and where its loads are sold');
   await p.evaluate(() => RPG.test.go('silkboard')); await sleep(400);
-  ok(/sells for 1/.test(await dlgText()), 'the Khanbaliq silk board shows the price of a bolt');
-  await toAsk(); await p.click('[data-rpg="opt"][data-i="0"]'); await sleep(300); await clear();
-  ok(await p.evaluate(() => { const S = RPG.test.state(); return S.flags.bolts === 1 && S.silver === 4 && /extra bolt/.test(document.querySelector('#rpg-goal').innerText); }), 'buying a bolt costs 1 and the goal panel says you carry it');
-  await goMap('n3', 'N'); await p.evaluate(() => RPG.test.go('silkboard')); await sleep(400);
-  await toAsk(); await p.click('[data-rpg="opt"][data-i="0"]'); await sleep(300); await clear();
-  ok(await p.evaluate(() => { const S = RPG.test.state(); return S.silver === 8 && S.flags.soldWest && !S.flags.bolts; }), 'selling it in Tana pays 4, a profit of 3');
+  ok(/one bale costs 1 paper note/.test(await dlgText()), 'the Khanbaliq silk market shows the price of one bale');
+  await toAsk(); await pickOpt(/Buy 1 bale/);
+  let s8 = await st8();
+  ok(s8.silk === 1 && s8.silver === 4 && /1 bale of silk/.test(s8.goal) && /You bought 1 bale/.test(s8.dlg), 'buying a bale costs 1, the market stays open for more, and the goal panel says what you carry');
+  ok(/Silk\s*1/.test(s8.hud), 'the top bar counts your silk once you carry some');
+  await pickOpt(/Sell 1 bale/); s8 = await st8();
+  ok(s8.silk === 0 && s8.silver === 5, 'a bale can be sold back at the same price'); await clear();
+  await p.evaluate(() => RPG.test.go('clue')); await sleep(400);
+  const clue1 = await readAll();
+  ok(/Every sack is full of dried rhubarb root/.test(clue1) && /no tea bush grows/.test(clue1), 'a driver from the west is the clue in Khanbaliq: rhubarb comes out of Ganzhou, and no tea grows there'); await clear();
+  await p.evaluate(() => RPG.test.go('tradeA')); await sleep(400);
+  ok(/Brick tea/.test(await dlgText()), 'the tea seller makes a pitch'); await toAsk();
+  ok(/costs 1 paper note/.test(await dlgText()) && /sold for you in Ganzhou/.test(await dlgText()), 'the offer names the price and where the load will be sold');
+  await pickOpt(/Buy a load of brick tea/); await clear(); s8 = await st8();
+  ok(s8.deal && s8.deal.pick === 'a' && s8.silver === 4 && /brick tea for Ganzhou/.test(s8.goal), 'buying the tea costs 1 and shows in the goal panel');
+  await p.evaluate(() => RPG.test.go('tradeB')); await sleep(400); await toAsk();
+  ok(await pickOpt(/Swap my brick tea for rhubarb root/), 'the other trader offers a swap, since you carry one side load at a time'); await clear(); s8 = await st8();
+  ok(s8.deal.pick === 'b' && s8.silver === 4, 'a swap inside the town costs nothing');
+  await p.evaluate(() => RPG.test.go('tradeA')); await sleep(400); await toAsk(); await pickOpt(/Swap my rhubarb root for brick tea/); await clear();
+  await p.keyboard.press('j'); await sleep(300);
+  const jr = await p.evaluate(() => document.querySelector('#rpg-over').innerText.replace(/\s+/g, ' '));
+  ok(/trade/i.test(jr) && /You carry brick tea for Ganzhou/.test(jr) && /Silk prices you have seen/.test(jr) && /Khanbaliq 1/.test(jr) && /A driver from the west, in this market/.test(jr), 'the journal keeps trade notes: what you carry, silk prices seen, and the clue you heard'); await clear();
+  await p.screenshot({ path: path.join(__dirname, '..', 'build', 'tr-s1.png') });
+  // the next stop sells the load and explains the clue
+  await p.evaluate(() => { const S = RPG.test.state(); delete S.flags.w_ganzhou; if (S.heard && S.heard.s2) delete S.heard.s2._in; Engine.enter(STORY, S, 's2'); document.querySelector('[data-act="mode"]').click(); document.querySelector('[data-act="mode"]').click(); }); await sleep(600);
+  const news = await readAll(); s8 = await st8();
+  ok(/Herders crowd around your brick tea/.test(news) && /Your brick tea sold for 3 paper notes\. The load cost you 1 paper note/.test(news) && /The clue was the driver from the west/.test(news), 'at Ganzhou the tea sells for 3, and the game names the clue and the inference');
+  ok(/Yusuf pays you/.test(news) && s8.silver === 4 + 3 + 1 && !s8.deal, 'a camel puller is paid 1 at each new place, and the load is gone'); await clear();
+  await p.evaluate(() => RPG.test.go('silkboard')); await sleep(400);
+  const b2 = await readAll();
+  ok(/one bale costs 2 paper notes/.test(b2) && /seen the price of silk in more than one city/.test(b2), 'silk costs more in Ganzhou, and the game points to the price list in the journal (it never says why)'); await clear();
+  // a wrong load pays nothing
+  await p.evaluate(() => RPG.test.go('tradeA')); await sleep(400); await toAsk(); await pickOpt(/Buy a basket of fresh melons/); await clear();
+  await p.evaluate(() => { const S = RPG.test.state(); delete S.flags.w_shazhou; Engine.enter(STORY, S, 's3'); document.querySelector('[data-act="mode"]').click(); document.querySelector('[data-act="mode"]').click(); }); await sleep(600);
+  const news2 = await readAll();
+  ok(/Your melons went soft/.test(news2) && /sold for nothing/.test(news2) && /The clue was the pilgrim/.test(news2), 'melons carried to Shazhou sell for nothing, and the game names the clue that was missed'); await clear();
+  // the purple root: bought at Shazhou, wanted at Kashgar, used by a dyer two stops on
+  await p.evaluate(() => { RPG.test.state().silver = 9; });
+  await p.evaluate(() => RPG.test.go('dyeman')); await sleep(400);
+  const dy1 = await readAll(); ok(/Dyers soak it to turn silk purple/.test(dy1) && /only emperors/.test(dy1), 'a root digger at Shazhou sells purple root and says who wears purple');
+  await pickOpt(/Buy a bundle of purple root/); await clear(); s8 = await st8();
+  ok(s8.dye === 1 && s8.silver === 7 && /purple root/.test(s8.goal), 'the purple root costs 2');
+  await p.evaluate(() => { const S = RPG.test.state(); S.tr.silk = 3; if (S.heard && S.heard.kashgar) { delete S.heard.kashgar._in; delete S.heard.kashgar._call; } Engine.enter(STORY, S, 'fork'); document.querySelector('[data-act="mode"]').click(); document.querySelector('[data-act="mode"]').click(); }); await sleep(600);
+  ok(/cloth merchant waves at you/.test(await readAll()), 'at Kashgar a cloth merchant notices the root in your bag'); await clear();
+  await p.evaluate(() => RPG.test.go('dyebuyer')); await sleep(400);
+  ok(/I will give you 6 for it/.test(await readAll()), 'he offers 6 for the root, three times what it cost');
+  await pickOpt(/Keep the purple root/); await clear(); ok((await st8()).dye === 1, 'you can keep the root');
+  await p.evaluate(() => RPG.test.go('clue')); await sleep(400);
+  ok(/Rolls of felt that his family made/.test(await readAll()), 'a herder with a yak is the clue at Kashgar'); await clear();
+  await p.screenshot({ path: path.join(__dirname, '..', 'build', 'tr-kashgar.png') });
+  await goMap('n2', 'N'); await p.evaluate(() => RPG.test.go('dyer')); await sleep(400);
+  ok(/I will dye every bale of silk you carry/.test(await readAll()), 'a master dyer at Urgench wants the root');
+  await pickOpt(/Dye my 3 bales of silk purple/); const dy2 = await readAll(); s8 = await st8();
+  ok(s8.purple === 3 && s8.silk === 0 && s8.dye === 3 && /deep purple/.test(dy2) && /who is allowed to wear purple/.test(dy2), 'the dyer turns all 3 bales purple and leaves a question to think about');
+  ok(/3 bales of purple silk/.test(s8.goal) && await p.evaluate(() => !!document.querySelector('#hud .hud-silk .num.purple')), 'purple silk shows in the goal panel and in the top bar'); await clear();
+  await p.screenshot({ path: path.join(__dirname, '..', 'build', 'tr-n2.png') });
+  // the merchant's buyer at Ganzhou: a real offer, and the bale is gone if you take it
+  await p.evaluate(() => { const S = RPG.test.state(); S.role = 'merchant'; S.tr.silk = 4; S.tr.purple = 0; S.silver = 10; for (const k of Object.keys(S.flags)) if (/buyer/.test(k)) delete S.flags[k]; }); await goMap('s2');
+  await p.evaluate(() => RPG.test.go('buyer')); await sleep(400); await readAll();
+  ok(/Do you sell one bale of silk for 3/.test(await dlgText()), "the silk buyer makes the merchant's heir a real offer");
+  await pickOpt(/Yes\. Sell one bale/); await clear(); s8 = await st8();
+  ok(s8.silk === 3 && s8.silver === 13, 'taking the offer gives 3 now and leaves one bale less to sell in the west');
+  ok(errs.length === 0, 'no page errors while trading' + (errs.length ? ' BUT ' + errs.slice(0, 3).join(' | ') : ''));
+
+  // ---------- ways out, lives lost, and nudges ----------
+  await p.evaluate(() => { const S = RPG.test.state(); S.role = 'laborer'; S.die = {}; S.helped = {}; S.heard = {}; S.st = {}; S.ln = {}; S.ask = {}; S.flags = {}; S.route = null; Engine.enter(STORY, S, 's1'); document.querySelector('[data-act="mode"]').click(); document.querySelector('[data-act="mode"]').click(); }); await sleep(500); await readAll(); await clear();
+  ok(await p.evaluate(() => { const g = document.querySelector('#rpg-go'); return g && /Next step/.test(g.innerText); }), 'the goal panel has a Next step button, so nobody has to know about the G key');
+  await p.click('#rpg-go'); await sleep(3200);
+  ok((await info()).dlg, 'pressing Next step walks to a source and starts the talk'); await clear();
+  await p.evaluate(() => RPG.test.solve()); await sleep(300);
+  ok(/Talk to the one you trust\. Then use a glowing exit/.test(await p.evaluate(() => document.querySelector('.readybar').innerText)), 'in Khanbaliq the ready banner says to talk to the one you trust first, since the gate alone is the deadly way');
+  ok(/Show my ways out/.test(await p.evaluate(() => document.querySelector('#rpg-go').innerText)), 'once every source is judged, the button offers the ways out');
+  await p.click('#rpg-go'); await sleep(400);
+  const ways = await dlgText();
+  ok(/Talk to Yusuf/.test(ways) && /Talk to Jamal/.test(ways) && /Walk to the west gate/.test(ways) && !/tried this/.test(ways), 'it lists every way out: Yusuf, Jamal, and the west gate'); await clear();
+  await p.evaluate(() => { Engine.award(RPG.test.state(), 'testpts', 100, 'test'); }); await p.evaluate(() => { document.querySelector('[data-act="mode"]').click(); document.querySelector('[data-act="mode"]').click(); }); await sleep(400); await readAll(); await clear();
+  const ptsA = await pts(), dp = () => p.evaluate(() => Engine.pointParts(RPG.test.state()).deaths), dpA = await dp();
+  await p.evaluate(() => RPG.test.commit('c')); await sleep(400); await p.click('#stage [data-act="retry"]'); await sleep(500); await readAll(); await clear();
+  const ptsB = await pts();
+  ok(await p.evaluate(() => RPG.test.ways().find(w => w.id === 'gate').dead) && (await dp()) === dpA + 1 && ptsB < ptsA, `after a death at the gate, that way is marked, and the life costs points (${ptsA} to ${ptsB})`);
+  await p.evaluate(() => RPG.test.go('gate')); await sleep(400);
+  ok(/You tried this way before, and it cost a life/.test(await dlgText()), 'the gate itself warns that this way already cost a life');
+  await p.screenshot({ path: path.join(__dirname, '..', 'build', 'fix-redx.png') });
+  ok((await optN(/No\. Show me the other ways/)) === 0 && (await optN(/Yes\. I go this way again/)) === 1, 'at a way that cost a life, the first answer turns back, so a mashed key does not repeat the death');
+  await pickOpt(/Yes\. I go this way again/); await sleep(300); await p.click('#stage [data-act="retry"]'); await sleep(700);
+  const ov = await p.evaluate(() => { const o = document.querySelector('#rpg-over'); return o && !o.hidden ? o.innerText.replace(/\s+/g, ' ') : ''; });
+  ok(/You have lost 2 lives in this place/i.test(ov) && /Why did I die/i.test(ov) && /deserved your trust/.test(ov), 'after a second death in one place, the help opens by itself');
+  ok((await pts()) === ptsB && (await dp()) === dpA + 1 && await p.evaluate(() => RPG.test.state().deaths >= 2), 'the same deadly way, tried again, costs a life but no more points');
+  await p.screenshot({ path: path.join(__dirname, '..', 'build', 'fix-help.png') });
+  await p.evaluate(() => RPG.closeOver()); await sleep(300); await clear();
+  await p.click('#rpg-go'); await sleep(400);
+  ok(/Walk to the west gate\. ✗ You tried this, and it cost a life/.test((await dlgText()).replace(/\s+/g, ' ')), 'the ways-out list marks the way that cost a life'); await clear();
+  // a wanderer gets an arrow, and Bori runs ahead
+  await p.evaluate(() => { const S = RPG.test.state(); S.st = {}; S.ask = {}; S.dog = { name: 'Bori', mood: 2 }; document.querySelector('[data-act="mode"]').click(); document.querySelector('[data-act="mode"]').click(); }); await sleep(500); await readAll(); await clear();
+  await sleep(300); await p.evaluate(() => RPG.test.nudge()); await sleep(600);
+  const nd = await p.evaluate(() => RPG.test.nudged());
+  ok(nd.on && nd.to && nd.dogGo && /Bori runs ahead/.test(await p.evaluate(() => (document.querySelector('.soundcap') || {}).innerText || '')), 'a traveler who wanders gets an arrow over the next source, and Bori runs ahead to it');
+  await sleep(2600);
+  const nd2 = await p.evaluate(() => { const n = RPG.test.nudged(), e = RPG.test.ent(n.to); return e && n.dog ? Math.abs(n.dog[0] - e.x) + Math.abs(n.dog[1] - e.y) : 99; });
+  ok(nd2 === 1, 'Bori stops right beside that source and waits');
+  await p.screenshot({ path: path.join(__dirname, '..', 'build', 'fix-nudge.png') });
+  await p.evaluate(() => RPG.test.nudge(45000));
+  // sorting: two misses on one fact, and the game shows the right pile and says why; the stamp then grows out of the piles
+  await p.evaluate(() => { const S = RPG.test.state(); S.sortRec = {}; const a = World.asked(S, 's1', 'rider'); a.know = 1; a.gain = 1; RPG.test.go('rider'); }); await sleep(400); await toMenu();
+  await p.click(`#rpg-dlg [data-rpg="opt"][data-i="${await optIdx(/Stamp this source|Change my stamp/)}"]`); await sleep(500);
+  await p.keyboard.press('ArrowRight'); await sleep(300); await p.keyboard.press('ArrowRight'); await sleep(300);
+  const teach = await p.evaluate(() => document.querySelector('#rpg-over').innerText.replace(/\s+/g, ' '));
+  ok(/This fact makes the claim less believable/.test(teach) && /It is in the right pile now/.test(teach) && /Next fact/.test(teach), 'after two wrong sorts of one fact, the game puts it in the right pile and says why');
+  await p.click('#rpg-over [data-rpg="sort"]'); await sleep(300); await p.keyboard.press('ArrowLeft'); await sleep(300); await p.keyboard.press('Enter'); await sleep(450);
+  await pickOpt(/I trust this source/);
+  ok(/Nothing in your piles makes this claim more believable/.test(await dlgText()), 'trusting a source whose facts all went to Less believable is caught: the stamp has to grow out of the piles');
+  await pickOpt(/Back/); await pickOpt(/I doubt this source/);
+  const ev = await dlgText();
+  ok(/from your .Less believable. pile/.test(ev) && /did not see it/.test(ev) && /gains if I listen/.test(ev), 'the evidence for a stamp comes from the pile that fits it'); await clear();
+  ok(errs.length === 0, 'no page errors with ways out, help, nudges, and sorting' + (errs.length ? ' BUT ' + errs.slice(0, 3).join(' | ') : ''));
+  await p.evaluate(() => { const S = RPG.test.state(); S.route = 'N'; for (const k of ['khanbaliq', 'ganzhou', 'shazhou', 'lop']) S.flags['v_' + k] = 1; });
   // passport stamps
   await p.keyboard.press('j'); await sleep(300);
   ok(await p.evaluate(() => document.querySelectorAll('#rpg-over .stamp svg').length >= 3), 'the journal shows passport stamps for the places you reached'); 
@@ -177,6 +292,11 @@ const URL = 'http://localhost:8765/index.html';
   const ph = await b.newPage({ viewport: { width: 390, height: 760 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
   await ph.goto(URL + '?test=1#quiet'); await sleep(300); await ph.tap('[data-act="play"]'); await sleep(700);
   ok(!(await ph.evaluate(() => document.documentElement.scrollWidth > innerWidth)), 'on a phone the page does not scroll sideways');
+  await ph.evaluate(() => RPG.test.go('clerk')); await sleep(400); await ph.selectOption('#f-month', '3'); await ph.selectOption('#f-day', '14'); await ph.tap('[data-act="lot"]'); await sleep(400);
+  for (let i = 0; i < 5; i++) { const o = await ph.evaluate(() => RPG.test.info().over || RPG.test.info().dlg); if (!o) break; await ph.evaluate(() => { RPG.closeOver(); }); await ph.keyboard.press(' '); await sleep(200); }
+  const small = await ph.evaluate(() => [...document.querySelectorAll('.rpg button, .bar button, #foot button')].filter(b => b.offsetParent && !b.closest('.pad') && b.getBoundingClientRect().height < 43.5).map(b => b.innerText.trim().slice(0, 18) + ':' + Math.round(b.getBoundingClientRect().height)));
+  ok(small.length === 0, 'on a phone every button is at least 44 pixels tall' + (small.length ? ' BUT ' + small.join(', ') : ''));
+  await ph.screenshot({ path: path.join(__dirname, '..', 'build', 'fix-phone.png') });
 
   // ---------- whole journeys in the real game: both roads, with a death and a callback on the way ----------
   async function journey(route, opts) {
@@ -195,16 +315,17 @@ const URL = 'http://localhost:8765/index.html';
       if (cut) { log.cuts.push(cut); await q.click('#stage [data-act="skipCut"]'); await sleep(350); continue; }
       const st = await q.evaluate(() => { const S = RPG.test.state(); return { scene: S.scene, type: STORY.scenes[S.scene].type, view: document.querySelector('#stage h1') ? document.querySelector('#stage h1').innerText : '' }; });
       if (st.type === 'ending') {
-        log.end = st.view;
+        log.end = st.view; log.sale = await q.evaluate(() => (document.querySelector('#stage .box.sale') || {}).innerText || '');
         if (opts.dog) log.dogMood = await q.evaluate(() => (RPG.test.state().dog || {}).mood);
         await q.click('[data-act="toEt"]'); await sleep(300);
         for (let part = 0; part < 3; part++) { const id = await q.evaluate(i => STORY.exitTicket.parts[i].options.find(o => o.ok).id, part); await q.click(`[data-act="etPick"][data-c="${id}"]`); await sleep(200); await q.click('[data-act="etNext"]'); await sleep(300); }
-        log.final = await q.evaluate(() => document.querySelector('#stage').innerText);
+        log.final = await q.evaluate(() => document.querySelector('#stage').innerText); log.finalCode = await q.evaluate(() => (document.querySelector('#code') || {}).innerText || '');
         await q.screenshot({ path: path.join(__dirname, '..', 'build', 'r7-final-' + route + '.png'), fullPage: true });
         break;
       }
       const hasNext = await q.evaluate(() => !!document.querySelector('#stage [data-act="next"]'));
       if (st.type === 'checkpoint' && hasNext) { log.codes.push(await q.evaluate(() => (document.querySelector('#code') || {}).innerText || '')); await q.click('#stage [data-act="next"]'); await sleep(350); continue; }
+      if (opts.trade && ['relay', 'fork', 'decision'].includes(st.type)) await q.evaluate(() => { const S = RPG.test.state(), D = Engine.dealHere(STORY, S); if (D) { Engine.buyDye(STORY, S); Engine.takeDeal(STORY, S, D.good); Engine.buySilk(STORY, S, 99); Engine.useDye(STORY, S); } });
       if (st.type === 'relay' || st.type === 'fork') { await q.evaluate(r => RPG.test.road(r), route); await sleep(400); continue; }
       if (st.type === 'decision') {
         await sleep(250);
@@ -227,7 +348,7 @@ const URL = 'http://localhost:8765/index.html';
   ok(/Constantinople/.test(north.end), 'the north road plays through in the real game to Constantinople' + (north.end && !/Constantinople/.test(north.end) ? ' BUT ' + north.end : ''));
   ok(north.died && north.retried, 'a death shows its fate page, and Try again restarts the same place');
   ok(/bread seller|paper/.test(north.recall), 'Yusuf remembers the paper-notes choice from Ganzhou when you meet him in Shazhou');
-  const south = await journey('S', { cohort: 1, number: 9 });
+  const south = await journey('S', { cohort: 1, number: 9, trade: true });
   if (process.env.DBG) console.log('WHY', (north.why||'').slice(0,900), '\nFINAL', (north.final||'').slice(0,1500), '\nSOUTH', (south.final||'').slice(0,300));
   ok(/Why did I die\?/i.test(north.why || '') && /The strongest choice/i.test(north.why || '') && /deserved your trust/.test(north.why || ''), 'the death page compares your choice with the strongest one and names the sources to trust');
   ok(/Your score: \d+ points/i.test(north.final || '') && /Achievements at the end added \d+ more/.test(north.final || ''), 'the ending shows a score with bonus points from achievements');
@@ -235,12 +356,19 @@ const URL = 'http://localhost:8765/index.html';
   ok(south.cuts.some(c => /from Kashgar to the Pamir Mountains/.test(c)) && south.cuts.some(c => /By ship from Trebizond to Constantinople/.test(c)), `the south road has its own cutscenes (${south.cuts.length}), including the Pamirs and the ship from Trebizond`);
   ok(!north.cuts.some(c => /from (\w+) to \1\b/.test(c)), 'no cutscene plays when you stay in the same place');
   ok(north.marks >= 1, 'the map marks the place where you lost a life with a red X');
-  ok(/Your passport/i.test(north.final || ''), 'the ending shows your passport stamps');
+  ok(/Your passport/i.test(north.final || '') && !/\?\s*Khanbaliq/.test(south.final || ''), 'the ending shows your passport stamps, with Khanbaliq stamped from the start');
   ok(/Bori the dog/i.test(north.final || '') && /A friend you missed/i.test(south.final || ''), 'the ending tells what happened to Bori, or that you missed him');
   ok(/Earned\./.test(north.final || '') && /still locked \(\d+\)/i.test(north.final || ''), 'earned achievements say so, and locked ones say how to earn them');
   ok(/Constantinople/.test(south.end), 'the south road plays through to Constantinople' + (south.end && !/Constantinople/.test(south.end) ? ' BUT ' + south.end : ''));
   const codes = north.codes.concat(south.codes).filter(Boolean);
-  ok(codes.length >= 8 && codes.every(c => /^[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}$/.test(c)), `every stop card shows a travel code (${codes.length} codes on two journeys)`);
+  ok(codes.length >= 8 && codes.every(c => /^([0-9A-Z]{4}-){5}[0-9A-Z]{4}$/.test(c)), `every stop card shows a 24-character travel code (${codes.length} codes on two journeys)`);
+  const formRe = /^([0-9A-Za-z]{4}-){3}[0-9A-Za-z]{4}(-[0-9A-Za-z]{4}-[0-9A-Za-z]{4})?$/;
+  ok(codes.every(c => formRe.test(c)) && formRe.test('7K2M-0Q41-XA3B-99ZC') && !formRe.test('7K2M-0Q41-XA3B-99ZC-AAAA'), 'the Google Form pattern accepts new 24-character codes and old 16-character codes, and nothing in between');
+  const sale = (south.sale || '').replace(/\s+/g, ' ');
+  ok(/The last market/i.test(sale) && /purple silk at 25 each/.test(sale) && /buyer from the emperor.s palace/.test(sale) && /You end the road with \d+/.test(sale) && /Cooks in Constantinople buy your hazelnuts/.test(sale), 'at Constantinople the last market sells the hazelnuts and the purple silk, and adds up what you end with');
+  const fin = (south.final || '').replace(/\s+/g, ' ');
+  ok(/Of those, \d+ are for your silver and goods/.test(fin) && /Royal purple\. Earned/.test(fin) && /Sharp trader\. Earned/.test(fin) && /Silk trader\. Earned/.test(fin), 'wealth counts in the score, and a sharp trader earns three trade achievements');
+  if (process.env.DBG) console.log('SALE', sale, '\nFIN', fin.slice(0, 900));
   ok(!north.errors.length && !south.errors.length, 'no page errors on either journey' + (north.errors.concat(south.errors).length ? ' BUT ' + north.errors.concat(south.errors).slice(0, 2).join(' | ') : ''));
 
   // ---------- the teacher page: read the codes and show the cohort board ----------
@@ -248,11 +376,14 @@ const URL = 'http://localhost:8765/index.html';
   await t.goto(URL + '?test=1#quiet'); await sleep(300);
   await t.click('[data-p="teacher"]'); await sleep(300); await t.fill('#f-pin', 'almaliq'); await t.click('[data-act="pin"]'); await sleep(300);
   const extra = await t.evaluate(() => { const out = []; for (const [c, n] of [[2, 3], [2, 4], [0, 8]]) { const s = Engine.newState(STORY, 'laborer', c, n); Engine.enter(STORY, s, STORY.start); out.push(Engine.encode(STORY, WORLD, s, 1)); } return out; });
-  await t.fill('#codes', codes.map((c, i) => 'student ' + i + '  ' + c).concat(extra).join('\n')); await t.click('[data-act="decode"]'); await sleep(300);
+  await t.fill('#codes', codes.map((c, i) => 'student ' + i + '  ' + c).concat(extra, ['student S  ' + south.finalCode]).join('\n')); await t.click('[data-act="decode"]'); await sleep(300);
   ok(await t.evaluate(() => /Class summary/.test(document.querySelector('#decoded').innerText)), 'the teacher page reads a pasted column of travel codes');
+  ok(await t.evaluate(() => { const h = [...document.querySelectorAll('#dtable th')].map(x => x.textContent); return h.includes('Points') && h.includes('Silk') && h.includes('Good trades') && /purple/.test(document.querySelector('#dtable').innerText); }), 'the code table shows points, silk, and good trades for each student');
+  ok(await t.evaluate(() => /Trade key/.test(document.querySelector('#panel').textContent) && /brick tea/.test(document.querySelector('#panel').textContent) && /\{4\}-\)\{3\}/.test(document.querySelector('#panel').textContent)), 'the teacher view has a trade key and the pattern for a Google Form');
   await t.click('[data-act="board"]'); await sleep(300);
   const board = await t.evaluate(() => { const b = document.querySelector('.boardview'); return b ? [...b.querySelectorAll('.board-rows li')].map(li => li.innerText.replace(/\s+/g, ' ')) : null; });
   ok(board && board.length === 3 && board.some(r => /Badgers/.test(r)) && board.some(r => /Bears/.test(r)) && board.some(r => /Gators/.test(r)) && /2 students/.test(board.find(r => /Badgers/.test(r))), 'the cohort board ranks Badgers, Bears, and Gators, counting each student once: ' + (board || []).join(' / '));
+  ok(await t.evaluate(() => { const li = [...document.querySelectorAll('.board-top li')]; return li.length >= 3 && /Bears 9/.test(li[0].innerText) && !/student \d/.test(document.querySelector('.boardview').innerText); }), 'the board lists the top travelers by points, by seat and with no names');
   await t.screenshot({ path: path.join(__dirname, '..', 'build', 'r6-board.png') });
   await t.keyboard.press('Escape'); await sleep(200);
   ok(!(await t.evaluate(() => !!document.querySelector('.boardview'))), 'Escape closes the board');
@@ -270,12 +401,28 @@ const URL = 'http://localhost:8765/index.html';
   ok(readOk && !re.length, 'Read mode shows the place as text, with Step 1 and no errors');
   // Read mode gets the extras too: the stray dog, silk trading, rank-only people, worship sounds as text
   const rtxt = () => rd.evaluate(() => document.querySelector('#stage').innerText);
-  ok(/A stray dog/i.test(await rtxt()) && /Silk prices/i.test(await rtxt()) && /temple gong/.test(await rtxt()), 'Read mode shows the stray dog, the silk prices, and the temple gong');
+  ok(/A stray dog/i.test(await rtxt()) && /The market here/i.test(await rtxt()) && /temple gong/.test(await rtxt()), 'Read mode shows the stray dog, the market, and the temple gong');
   await rd.click('[data-act="adopt"]'); await sleep(300);
   ok(await rd.evaluate(() => !!RPG.test.state().dog) && /Bori walks beside you/.test(await rtxt()), 'Read mode can share bread with the dog, and Bori joins');
   await rd.evaluate(() => { const S = RPG.test.state(); S.silver = 3; S.role = 'envoy'; document.querySelector('[data-act="mode"]').click(); document.querySelector('[data-act="mode"]').click(); }); await sleep(400);
-  await rd.click('[data-act="silkBuy"]'); await sleep(300);
-  ok(await rd.evaluate(() => RPG.test.state().flags.bolts === 1 && RPG.test.state().silver === 2), 'Read mode can buy a bolt of silk');
+  ok(/A driver from the west/.test(await rtxt()) && /Every sack is full of dried rhubarb root/.test(await rtxt()) && /A tea seller/.test(await rtxt()) && /A root seller/.test(await rtxt()), 'Read mode shows the clue and both traders as text');
+  await rd.click('[data-act="tSilk"][data-n="1"]'); await sleep(300);
+  ok(await rd.evaluate(() => RPG.test.state().tr.silk === 1 && RPG.test.state().silver === 2) && /You bought 1 bale/.test(await rtxt()), 'Read mode can buy a bale of silk');
+  await rd.click('[data-act="tDeal"][data-k="a"]'); await sleep(300); await rd.click('[data-act="tDeal"][data-k="b"]'); await sleep(300);
+  ok(await rd.evaluate(() => { const S = RPG.test.state(); return S.tr.deal && S.tr.deal.pick === 'b' && S.silver === 1; }) && /You carry this load now/.test(await rtxt()), 'Read mode can buy a side load and swap it');
+  await rd.click('[data-act="tDrop"]'); await sleep(300);
+  ok(await rd.evaluate(() => !RPG.test.state().tr.deal && RPG.test.state().silver === 2), 'Read mode can give the load back');
+  await rd.selectOption('#v-rider', '1'); await sleep(300);
+  ok(await rd.evaluate(() => document.querySelectorAll('#r-rider option').length === 1 && /more believable/.test(document.querySelector('label[for="r-rider"]').textContent)), 'in Read mode, trusting Jamal leaves no evidence to pick, because every fact about him makes his claim less believable');
+  await rd.selectOption('#v-rider', '0'); await sleep(300);
+  ok(await rd.evaluate(() => document.querySelectorAll('#r-rider option').length === 3), 'doubting him offers both facts as evidence');
+  await rd.evaluate(() => { const S = RPG.test.state(); Engine.enter(STORY, S, 's1'); World.solve(WORLD, S, 's1'); document.querySelector('[data-act="choose"][data-c="c"]') || (document.querySelector('[data-act="mode"]').click(), document.querySelector('[data-act="mode"]').click()); }); await sleep(300);
+  await rd.evaluate(() => { document.querySelector('[data-act="mode"]').click(); document.querySelector('[data-act="mode"]').click(); }); await sleep(300);
+  await rd.click('[data-act="choose"][data-c="c"]'); await sleep(300); await rd.click('[data-act="retry"]'); await sleep(300);
+  ok(/✗ You tried this, and it cost a life/.test(await rtxt()), 'Read mode marks a choice that already cost a life');
+  await rd.click('[data-act="choose"][data-c="c"]'); await sleep(300); await rd.click('[data-act="retry"]'); await sleep(300);
+  ok(/You have lost 2 lives in this place/i.test(await rtxt()), 'Read mode opens the help after a second death in one place');
+  await rd.evaluate(() => { const S = RPG.test.state(); S.silver = 2; S.hearts = 3; S.die = {}; S.st = {}; S.ln = {}; });
   ok(/Only an envoy's aide meets this person/i.test(await rtxt()), "Read mode shows the person only an envoy's aide meets");
   await rd.click('[data-act="rankMeet"]'); await sleep(300);
   ok(await rd.evaluate(() => RPG.test.state().silver === 4), "talking with the post rider in Read mode gives the envoy's travel money once");

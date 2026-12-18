@@ -189,19 +189,20 @@
     hud.innerHTML = `
       <button type="button" class="hud-role" data-act="panel" data-p="role">${esc(role().title)}</button>
       <span class="hud-item"><span class="k wide">Strength</span><span class="hearts" role="img" aria-label="Strength ${S.hearts} of ${E.MAX_HEARTS}">${hearts}</span></span>
-      <span class="hud-item"><span class="k"><span class="wide">${moneyWord()}</span><span class="narrow">${moneyWord() === 'Silver' ? 'Silver' : 'Notes'}</span></span><span class="num">${S.silver}</span></span>
+      <span class="hud-item"><span class="k"><span class="wide">${moneyWord()}</span><span class="narrow">${moneyWord() === 'Silver' ? 'Silver' : 'Notes'}</span></span><span class="num">${S.silver}</span></span>${S.tr && S.tr.silk + S.tr.purple ? `
+      <span class="hud-item hud-silk"><span class="k">Silk</span><span class="num${S.tr.purple ? ' purple' : ''}" title="${S.tr.purple ? 'Purple silk' : 'Bales of silk'}">${S.tr.silk + S.tr.purple}</span></span>` : ''}
       <span class="hud-item hud-pts"><span class="k">Points</span><span class="num" id="hud-pts">${E.points(S)}</span></span>
 `;
     popPoints();
   }
   /* points: show every gain and loss as it happens */
   let ptsS = null, ptsParts = null;
-  const PTS_WHY = { dec: 'Strong decision', decW: 'Weak decision', st: 'Source judged right', stP: 'Right stamp, weaker reason', stW: 'Source judged wrong', ln: 'Real source matched', lnW: 'Wrong match', sort: 'Fact sorted right', sortW: 'Fact sorted wrong', goods: 'New goods found', eggs: 'Curiosity found', deaths: 'Lost a life' };
+  const PTS_WHY = { dec: 'Strong decision', decW: 'Weak decision', st: 'Source judged right', stP: 'Right stamp, weaker reason', stW: 'Source judged wrong', ln: 'Real source matched', lnW: 'Wrong match', sort: 'Fact sorted right', sortW: 'Fact sorted wrong', goods: 'New goods found', eggs: 'Curiosity found', deaths: 'Lost a life', wealth: 'Your silver and goods' };
   function popPoints() {
     const now = E.pointParts(S);
     if (ptsS !== S || !ptsParts) { ptsS = S; ptsParts = now; return; }
     const pops = [];
-    for (const k in E.PTS) { const d = now[k] - ptsParts[k]; if (d > 0) pops.push([E.PTS[k] * d, PTS_WHY[k] + (d > 1 ? ` (${d})` : '')]); }
+    for (const k in E.PTS) { const d = now[k] - ptsParts[k]; if (d > 0) pops.push([E.PTS[k] * d, PTS_WHY[k] + (d > 1 && k !== 'wealth' ? ` (${d})` : '')]); }
     if (now.bonus !== ptsParts.bonus) pops.push([now.bonus - ptsParts.bonus, S.lastBonus || 'Bonus']);
     ptsParts = now;
     if (!pops.length) return;
@@ -318,7 +319,9 @@
     { id: 'et', name: 'Strong argument', how: 'Get all three exit ticket parts on the first try.', pts: 30, got: () => S.et.length === 3 && S.et.every(Boolean) },
     { id: 'eggs', live: true, name: 'Curious mind', how: 'Find all 5 curiosities.', pts: 25, got: () => (S.eggs || []).length >= 5 },
     { id: 'bori', name: 'Best friend', how: 'Bring Bori the dog to the end happy and healthy.', pts: 30, got: () => S.dog && S.dog.mood >= 2 },
-    { id: 'silk', live: true, name: 'Silk trader', how: 'Buy extra silk in the east and sell it in the west.', pts: 25, got: () => !!S.flags.soldWest },
+    { id: 'silk', name: 'Silk trader', how: 'Buy silk on the road and carry it to Constantinople.', pts: 25, got: () => S.ended === 'arrived' && S.tr.bought > 0 && S.tr.silk + S.tr.purple > 0 },
+    { id: 'purple', name: 'Royal purple', how: 'Sell purple silk to the palace in Constantinople.', pts: 40, got: () => S.ended === 'arrived' && S.tr.purple > 0 },
+    { id: 'sharp', name: 'Sharp trader', how: 'Pick the load that sells well in every market on your road.', pts: 40, got: () => S.ended === 'arrived' && S.tr.n >= 6 && S.tr.good === S.tr.n },
     { id: 'rank', name: 'Your own road', how: 'Meet every person that only your rank can meet.', pts: 20, got: () => { const mine = rankPeople(S.role, S.route); return mine.length > 0 && mine.every(k => S.flags['g_' + k]); } },
     { id: 'roads', name: 'Both roads', how: 'Finish once by the north road and once by the south road.', pts: 40, got: () => past().roads.N && past().roads.S },
     { id: 'ranks', name: 'Every rank', how: 'Finish the game as all four ranks.', pts: 60, got: () => E.ROLE_ORDER.every(r => past().ranks[r]) }
@@ -329,17 +332,17 @@
   }
   function past() { let p = null; try { p = JSON.parse(localStorage.getItem('silk1338-past') || 'null'); } catch (e) { /* storage blocked */ } return p || { roads: {}, ranks: {} }; }
   function remember() { if (S.ended !== 'arrived') return; try { const p = past(); if (S.route) p.roads[S.route] = 1; p.ranks[S.role] = 1; localStorage.setItem('silk1338-past', JSON.stringify(p)); } catch (e) { /* storage blocked */ } }
+  function endBonus(code) { const d = E.decode(STORY, WORLD, code); if (!d) return null; remember(); const endGot = ACH.filter(a => !a.live && a.got(d)); return { d, endGot, bonus: endGot.reduce((n, a) => n + a.pts, 0) }; }
   function scoreBox(code) {
-    const d = E.decode(STORY, WORLD, code); if (!d) return '';
-    remember();
-    const road = E.points(S), live = a => a.live && S.got && S.got['a_' + a.id];
-    const endGot = ACH.filter(a => !a.live && a.got(d)), bonus = endGot.reduce((n, a) => n + a.pts, 0);
+    const eb = endBonus(code); if (!eb) return '';
+    const road = E.points(S), live = a => a.live && S.got && S.got['a_' + a.id], w = S.wealthEnd || 0;
+    const endGot = eb.endGot, bonus = eb.bonus;
     const li = a => { const on = live(a) || endGot.includes(a); return `<li class="ach ${on ? 'on' : 'off'}"><span class="ach-pts">+${a.pts}</span><b>${esc(a.name)}.</b> <span data-say>${on ? (a.live ? 'Earned on the road.' : 'Earned.') : esc(a.how)}</span></li>`; };
     return `<section class="box score"><h2>Your score: ${road + bonus} points</h2>
-      <p data-say>You ended the road with ${road} points. Achievements at the end added ${bonus} more.</p>
+      <p data-say>You ended the road with ${road} points. ${w ? `Of those, ${w} are for your silver and goods. ` : ''}Achievements at the end added ${bonus} more.</p>
       <ul class="achs">${ACH.filter(a => live(a) || endGot.includes(a)).map(li).join('') || '<li class="ach off">No achievements yet.</li>'}</ul>
       ${ACH.some(a => !(live(a) || endGot.includes(a))) ? `<details class="more"><summary>Achievements still locked (${ACH.filter(a => !(live(a) || endGot.includes(a))).length})</summary><ul class="achs">${ACH.filter(a => !(live(a) || endGot.includes(a))).map(li).join('')}</ul></details>` : ''}
-      <p class="fine">Your teacher reads your travel code, not this score.</p></section>`;
+      <p class="fine">Your final travel code carries this score to your teacher.</p></section>`;
   }
 
   function cerCard(sc, miss, ok) {
@@ -383,7 +386,7 @@
   /* one line of facts for a stop card, so that the whole card fits in one screenshot on a Chromebook */
   function statLine(extra) {
     const t = tally();
-    return `<p class="stop-stats" data-say><b>${esc(seat() || 'No seat')}</b> · ${esc(role().title)}${extra || ''} · Lives lost <b>${S.deaths}</b> · Sources judged right on the first try <b>${t.stRight} of ${t.stSeen}</b> · Real sources matched on the first try <b>${t.lnRight} of ${t.lnSeen}</b> · Goods found <b>${(S.cards || []).length + (S.cards0 || 0)} of ${TOTAL_CARDS()}</b></p>`;
+    return `<p class="stop-stats" data-say><b>${esc(seat() || 'No seat')}</b> · ${esc(role().title)}${extra || ''} · Lives lost <b>${S.deaths}</b> · Sources judged right on the first try <b>${t.stRight} of ${t.stSeen}</b> · Real sources matched on the first try <b>${t.lnRight} of ${t.lnSeen}</b> · Goods found <b>${(S.cards || []).length + (S.cards0 || 0)} of ${TOTAL_CARDS()}</b> · Points <b>${E.points(S)}</b></p>`;
   }
   function stopCard(sc) {
     const n = V.note || {}, code = E.encode(STORY, WORLD, S, sc.stop), rows = stampRows(legMaps(sc.stop));
@@ -394,7 +397,7 @@
         ${rows ? `<h2 class="label">My stamps on this leg. The mark shows my first try.</h2><ul class="rv compact cols">${rows}</ul>` : ''}
         <p class="fine" data-say>Take a screenshot of this card for your teacher. The code also brings you back to this stop on any Chromebook.</p></section>
       <div class="read" data-say>${paras(sc.text)}</div>
-      <section class="box rest"><h2>${sc.rest === false ? 'Saved' : 'You rest'}</h2><p data-say>${sc.rest === false ? '' : 'Your strength is full again.'}${n.wages ? ` Yusuf pays your wages: ${plural(n.wages, 'piece', 'pieces')} of silver.` : ''} Your journey is saved on this device.</p></section>
+      <section class="box rest"><h2>${sc.rest === false ? 'Saved' : 'You rest'}</h2><p data-say>${sc.rest === false ? '' : 'Your strength is full again.'} Your journey is saved on this device.${World.tradeCarry(STORY, S).length ? ' You carry ' + esc(World.tradeCarry(STORY, S).join(', ')) + '.' : ''}</p></section>
       ${sc.meanwhile ? `<details class="more"><summary>${esc(STORY.meanwhile[sc.meanwhile].where)}</summary><p>${fmt(STORY.meanwhile[sc.meanwhile].text)}</p></details>` : ''}
       <div class="row"><button type="button" class="btn" data-act="next">Keep going west</button><button type="button" class="btn quiet" data-act="home">Stop here for today</button></div>`;
   }
@@ -404,13 +407,13 @@
     const rec = S.sortRec || {}, J = WORLD.judge, miss = readMiss;
     const rows = Object.keys(e.asks).map(q => {
       const k = id + '.' + e.id + '.' + q;
-      if (k in rec && (rec[k] === 1 || readSorted[k])) return `<li class="sorted ${e.sway[q] > 0 ? 'up' : 'down'}"><b>${e.sway[q] > 0 ? 'More believable' : 'Less believable'}:</b> <span data-say>${esc(J.q[q])}</span></li>`;
+      if (k in rec && (rec[k] === 1 || readSorted[k])) return `<li class="sorted ${e.sway[q] > 0 ? 'up' : 'down'}"><b>${e.sway[q] > 0 ? 'More believable' : 'Less believable'}:</b> <span data-say>${esc(J.q[q])}</span>${readTeach === k ? ` <span class="match teach" role="alert" data-say>This fact makes the claim ${e.sway[q] > 0 ? 'more' : 'less'} believable. ${esc((e.sway[q] > 0 ? J.yes : J.no)[q])}</span>` : ''}</li>`;
       return `<li><span data-say>${esc(J.q[q])}</span> <button type="button" class="btn quiet small" data-act="sortPick" data-k="${k}" data-d="-1">Less believable</button> <button type="button" class="btn quiet small" data-act="sortPick" data-k="${k}" data-d="1">More believable</button>
         ${miss === k ? `<span class="err" role="alert" data-say>Not quite. ${esc(WORLD.sortHint[q])}</span>` : ''}</li>`;
     }).join('');
     return `<div class="readsort"><p class="label">Sort the evidence</p><p class="fine" data-say>Does each answer make the claim more believable or less believable?</p><ul>${rows}</ul></div>`;
   }
-  let readMiss = null; const readSorted = {};
+  let readMiss = null, readMissN = 0, readTeach = null, readNote = ''; const readSorted = {};
   /* Read mode gets the same extras as the walk-around picture: rank-only people, silk trading, Bori, and sounds */
   function readExtras(id, m, strip) {
     let h = '';
@@ -418,14 +421,9 @@
     for (const e of m.ents.filter(e => e.rank)) {
       const gk = 'g_' + id + '.' + e.id, done = S.flags[gk], art = /^[aeiou]/i.test(role().title) ? 'an' : 'a';
       h += `<section class="box"><h2>Only ${art} ${esc(role().title.toLowerCase())} meets this person</h2><p data-say><b>${esc(e.name)}.</b> ${e.lines.map(t => fmt(strip(t))).join(' ')}</p>
-        ${done ? (e.giftLine ? `<p class="fine" data-say>${fmt(strip(e.giftLine))}</p>` : '') : `<div class="row"><button type="button" class="btn quiet" data-act="rankMeet" data-id="${e.id}">Talk with them</button></div>`}</section>`;
-    }
-    const price = WORLD.silkPrice[id];
-    if (price) {
-      const b = S.flags.bolts || 0, east = price <= 1;
-      h += `<section class="box"><h2>Silk prices</h2><p data-say>Here, one bolt of silk sells for ${price}. Silk costs more the farther west it goes.${b ? ` You carry ${b} extra ${b === 1 ? 'bolt' : 'bolts'}.` : ''}</p><div class="row">
-        ${east && b < WORLD.silkBuy && S.silver >= price ? `<button type="button" class="btn quiet" data-act="silkBuy">Buy a bolt for ${price}</button>` : ''}
-        ${!east && b ? `<button type="button" class="btn quiet" data-act="silkSell">Sell my silk for ${price} a bolt</button>` : ''}</div></section>`;
+        ${!done ? `<div class="row"><button type="button" class="btn quiet" data-act="rankMeet" data-id="${e.id}">Talk with them</button></div>`
+          : e.buys ? (S.flags['sold_' + gk] ? `<p class="fine" data-say>${fmt(strip(e.giftLine))}</p>` : S.tr.silk > 0 ? `<div class="row"><button type="button" class="btn quiet" data-act="rankSell" data-id="${e.id}">Sell one bale for ${money(e.buys)}</button></div>` : '')
+          : (e.giftLine ? `<p class="fine" data-say>${fmt(strip(e.giftLine))}</p>` : '')}</section>`;
     }
     const stray = m.ents.find(e => e.stray);
     if (stray && !S.dog) h += `<section class="box"><h2>A stray dog</h2><p data-say>A thin dog sniffs at your bag. It smells your bread.</p><div class="row"><button type="button" class="btn quiet" data-act="adopt">Share my bread</button></div></section>`;
@@ -436,7 +434,8 @@
   function readPlace(sc) {
     const id = S.scene, m = WORLD.maps[id], J = WORLD.judge, st = World.stamps(S, id), ln = World.links(S, id), advs = World.advisers(WORLD, id), rdy = World.ready(WORLD, S, id);
     const strip = t => t.replace(/^>/, ''), dr = V.draft || {};
-    let html = `<div class="read" data-say>${paras(World.introFor(m, S.role))}</div><p class="prompt" data-say>Step 1. Judge each source.</p>`;
+    const tried = E.triedAt(S, id);
+    let html = `<div class="read" data-say>${paras(World.introFor(m, S.role))}</div>${newsBox()}${tried.n >= 2 ? `<section class="box no helpbox">${whyHelp(id)}</section>` : ''}<p class="prompt" data-say>Step 1. Judge each source.</p>`;
     html += advs.map(e => {
       const mine = st[e.id] || dr[e.id] || {}, qs = Object.keys(e.asks);
       return `<section class="adv"><h2>${esc(World.advName(e))} <span class="tag">Made for this game</span></h2>
@@ -444,7 +443,7 @@
         <dl class="qa" data-say>${qs.map(q => `<div><dt>${esc(J.q[q])}</dt><dd>${fmt(strip(e.asks[q]))}</dd></div>`).join('')}</dl>
         ${readSort(id, e)}
         <div class="fields"><div class="field"><label for="v-${e.id}">Do you trust this source?</label><select id="v-${e.id}" data-stamp="${e.id}" data-part="t"><option value="">Choose</option><option value="1"${mine.t === 1 ? ' selected' : ''}>I trust this source.</option><option value="0"${mine.t === 0 ? ' selected' : ''}>I doubt this source.</option></select></div>
-        <div class="field"><label for="r-${e.id}">Your best evidence is the answer to:</label><select id="r-${e.id}" data-stamp="${e.id}" data-part="r"><option value="">Choose</option>${qs.map(q => `<option value="${q}"${mine.r === q ? ' selected' : ''}>${esc(J.q[q])}</option>`).join('')}</select></div></div></section>`;
+        <div class="field"><label for="r-${e.id}">${mine.t === undefined ? 'Your best evidence is the answer to:' : `Your best evidence, from the facts that make the claim ${mine.t ? 'more' : 'less'} believable:`}</label><select id="r-${e.id}" data-stamp="${e.id}" data-part="r"><option value="">Choose</option>${qs.filter(q => mine.t === undefined || !e.sway || e.sway[q] === (mine.t ? 1 : -1)).map(q => `<option value="${q}"${mine.r === q ? ' selected' : ''}>${esc(J.q[q])}</option>`).join('')}</select></div></div></section>`;
     }).join('');
     html += `<p class="prompt" data-say>Step 2. Match each real source.</p>` + World.sources(WORLD, id).map(e => {
       const src = sc.sources[e.idx], cur = ln[e.id];
@@ -460,9 +459,74 @@
     const sights = m.ents.filter(e => e.sight).map(e => WORLD.sights[e.sight]);
     if (sights.length) html += `<details class="more"><summary>A real place here: ${esc(sights.map(g => g.name).join(', '))}</summary>${sights.map(g => `<p data-say>${fmt(g.text)}</p><p class="fine" data-say>${fmt(g.where)} Source: ${esc(g.src)}.</p>`).join('')}</details>`;
     const order = E.shuffled(E.choicesFor(STORY, S, id), E.hashStr(id) ^ S.seed ^ (S.tries * 7919) ^ (S.deaths * 104729));
+    html += readTrade();
     html += `<p class="prompt" data-say>Step 3. ${esc(sc.prompt)}</p>${rdy ? '' : `<p class="fine" data-say>${esc(WORLD.talkFirst)}</p>`}
-      <div class="choices">${order.map(c => `<button type="button" class="choice" data-act="choose" data-c="${c.id}"${rdy ? '' : ' disabled'}><span data-say>${fmt(c.text, true)}</span></button>`).join('')}</div>`;
+      <div class="choices">${order.map(c => `<button type="button" class="choice${tried.c.includes(c.id) ? ' triedway' : ''}" data-act="choose" data-c="${c.id}"${rdy ? '' : ' disabled'}><span data-say>${fmt(c.text, true)}${tried.c.includes(c.id) ? ' <b class="tried">✗ You tried this, and it cost a life.</b>' : ''}</span></button>`).join('')}</div>`;
     return html;
+  }
+
+  /* ---------- trade: the same market as the picture, as text and buttons ---------- */
+  const money = n => World.money(n, moneyWord() !== 'Silver');
+  const balesW = n => n + (n === 1 ? ' bale' : ' bales');
+  const lineOf = x => x[0] === '>' ? fmt(x.slice(1)) : x[0] === '#' ? fmt(x.slice(1)) : '“' + fmt(x) + '”';
+  const townName = k => STORY.places[k === 'kashgar' ? 'kashgar' : STORY.scenes[k].place].name;
+  function newsBox() {
+    if (!S.news || S.news.at !== S.scene) return '';
+    const L = World.tradeNews(STORY, S, money); if (!L.length) return '';
+    return `<section class="box news"><h2>News on arrival</h2>${L.map(x => `<p data-say>${lineOf(x)}</p>`).join('')}</section>`;
+  }
+  /* what a traveler carries, the silk prices seen so far, the clue in this market once it is heard, and how past loads sold */
+  function tradeSummary(clueHeard) {
+    const T = STORY.trade, tr = S.tr, carry = World.tradeCarry(STORY, S), seen = Object.keys(T.silk).filter(k => tr.seen[k]), D = E.dealHere(STORY, S);
+    return `<div class="tradenotes"><p data-say>${carry.length ? 'You carry ' + esc(carry.join(', ')) + '.' : 'You carry no trade goods.'}</p>
+      <p data-say>${seen.length ? 'Silk prices you have seen, for one bale: ' + seen.map(k => `${esc(townName(k))} <b>${T.silk[k]}</b>`).join(' · ') + '.' : 'You have not seen a silk price yet.'}</p>
+      ${D && clueHeard ? `<p data-say><b>${esc(D.clueName)}, in this market:</b> ${D.clue.map(lineOf).join(' ')}</p>` : ''}
+      ${tr.log.length ? `<ul class="tradelog">${tr.log.map(([at, pick, won, got]) => { const X = T.deals[at]; return `<li class="${won ? 'won' : 'lost'}" data-say><b>${esc(townName(at))} to ${esc(X.next)}:</b> your ${esc(X[pick].name)} sold for ${got || 'nothing'}. ${fmt(X.why)}</li>`; }).join('')}</ul>` : ''}</div>`;
+  }
+  function readTrade() {
+    const D = E.dealHere(STORY, S); if (!D) return '';
+    const T = STORY.trade, tr = S.tr, p = E.silkPrice(STORY, S), max = E.silkMax(STORY, S), P = T.purple, Y = T.dye, who = E.dyeHere(STORY, S);
+    const btn = (act, label, extra) => `<button type="button" class="btn quiet" data-act="${act}"${extra || ''}>${label}</button>`;
+    let h = `<section class="box market" id="market"><h2>The market here</h2><p class="fine" data-say>Trading is your choice. ${fmt(T.text.first)} ${fmt(T.text.one)}</p>
+      ${readNote ? `<p class="match ok" role="status" data-say>${readNote}</p>` : ''}
+      <h3>${esc(D.clueName)}</h3><p data-say>${D.clue.map(lineOf).join(' ')}</p>`;
+    for (const k of ['a', 'b']) {
+      const g = D[k], mine = D.mine === k, lo = g.load[0].toLowerCase() + g.load.slice(1);
+      h += `<h3>${esc(g.seller)}</h3><p data-say>“${fmt(g.pitch)}” ${esc(g.load)} costs ${money(D.cost)}. It will be sold for you in ${esc(D.next)}.${mine ? ' <b>You carry this load now.</b>' : ''}</p><div class="row">
+        ${!D.mine && S.silver >= D.cost ? btn('tDeal', `Buy ${esc(lo)} for ${money(D.cost)}`, ` data-k="${k}"`) : ''}${mine ? btn('tDrop', `Give it back and take my ${money(D.cost)} back`) : ''}${D.mine && !mine ? btn('tDeal', `Swap my ${esc(D[D.mine].name)} for ${esc(g.name)}`, ` data-k="${k}"`) : ''}</div>`;
+    }
+    h += `<h3>The silk market</h3><p data-say>${fmt(T.text.board.slice(1))} Here, one bale costs ${money(p)}. You have ${money(S.silver)}. You carry ${balesW(tr.silk)} of silk${tr.purple ? ` and ${balesW(tr.purple)} of purple silk` : ''}.</p><div class="row">
+      ${max >= 1 ? btn('tSilk', `Buy 1 bale for ${money(p)}`, ' data-n="1"') : ''}${max >= 2 ? btn('tSilk', `Buy ${max} bales for ${money(max * p)}`, ` data-n="${max}"`) : ''}${tr.silk >= 1 ? btn('tSilk', `Sell 1 bale for ${money(p)}`, ' data-n="-1"') : ''}${tr.silk >= 2 ? btn('tSilk', `Sell all ${tr.silk} bales for ${money(tr.silk * p)}`, ` data-n="-${tr.silk}"`) : ''}${tr.purple >= 1 ? btn('tSilk', `Sell 1 purple bale for ${money(p)}`, ' data-n="-1" data-p="1"') : ''}</div>
+      ${max < 1 ? `<p class="fine" data-say>${fmt(E.silkRoom(STORY, S) < 1 ? T.text.full : T.text.poor)}</p>` : ''}${tr.purple ? `<p class="fine" data-say>${fmt(P.market)}</p>` : ''}`;
+    if (who === 'seller') h += `<h3>${esc(P.seller)}</h3><p data-say>${P.pitch.map(lineOf).join(' ')} A bundle of purple root costs ${money(Y.cost)}.${tr.dye === 1 ? ' <b>You carry the purple root now.</b>' : ''}</p><div class="row">${!tr.dye && S.silver >= Y.cost ? btn('tDye', `Buy a bundle of purple root for ${money(Y.cost)}`, ' data-k="buy"') : ''}${tr.dye === 1 ? btn('tDye', `Give the root back and take my ${money(Y.cost)} back`, ' data-k="back"') : ''}</div>`;
+    if (who === 'buyer') h += `<h3>${esc(P.buyer)}</h3><p data-say>${(tr.dye === 1 ? P.offer : P.buyerIdle).map(lineOf).join(' ')}</p>${tr.dye === 1 ? `<div class="row">${btn('tDye', `Sell the purple root for ${money(Y.offer)}`, ' data-k="sell"')}</div>` : ''}`;
+    if (who === 'dyer') { const L = tr.dye === 1 ? (tr.silk ? P.dyerAsk : P.dyerNoSilk) : tr.dye === 3 ? P.dyerDone : P.dyerIdle;
+      h += `<h3>${esc(P.dyer)}</h3><p data-say>${L.map(lineOf).join(' ')}</p>${tr.dye === 1 && tr.silk ? `<div class="row">${btn('tDye', `Give the dyer my purple root, and dye my ${balesW(tr.silk)} of silk purple`, ' data-k="use"')}</div>` : ''}`; }
+    return h + `<details class="more"><summary>Your trade notes</summary>${tradeSummary(false)}</details></section>`;
+  }
+  /* the last market: everything a traveler still carries is sold where the road ends, and each piece of silver is a point */
+  function saleBox() {
+    const T = STORY.trade, w = E.wealth(STORY, S), tr = S.tr, relay = S.ended === 'relay', rows = [];
+    const news = S.news && S.news.at === S.scene ? World.tradeNews(STORY, S, money) : [];
+    rows.push(`<li><span>Silver in your bag</span><b>${w.silver}</b></li>`);
+    if (tr.purple) rows.push(`<li><span>${balesW(tr.purple)} of purple silk at ${w.prices.purple} each</span><b>${w.purple}</b></li>`);
+    if (tr.silk) rows.push(`<li><span>${balesW(tr.silk)} of silk at ${w.prices.silk} each</span><b>${w.silk}</b></li>`);
+    if (w.dye) rows.push(`<li><span>Your purple root</span><b>${w.dye}</b></li>`);
+    if (w.deal) rows.push(`<li><span>Your side load, sold back</span><b>${w.deal}</b></li>`);
+    return `<section class="box sale"><h2>${relay ? 'You sell what you carry' : 'The last market'}</h2>
+      ${news.map(x => `<p data-say>${lineOf(x)}</p>`).join('')}
+      ${relay ? `<p data-say>${fmt(T.text.relayEnd)}</p>` : ''}${!relay && tr.purple ? `<p data-say>${fmt(T.text.palace)}</p>` : ''}${!relay && tr.silk ? `<p data-say>${fmt(T.text.endPlain)}</p>` : ''}${!relay && w.dye ? `<p data-say>${fmt(T.text.endDye)}</p>` : ''}${S.flags.robbed ? `<p data-say>${fmt(T.text.robbed)}</p>` : ''}
+      <ul class="salelist">${rows.join('')}<li class="total"><span>You end the road with</span><b>${w.total}</b></li></ul>
+      <p class="fine" data-say>Each piece of silver counts as 1 point.</p></section>`;
+  }
+  /* after two lives lost in one place: the ways already tried, and which sources deserved trust */
+  function whyHelp(sceneId) {
+    const sc = scene(sceneId), rec = E.triedAt(S, sceneId), ch = sc.choices.find(c => c.id === rec.last) || sc.choices[0], sound = ch.kind === 'best';
+    const tried = sc.choices.filter(c => rec.c.includes(c.id) && c.kind !== 'best');
+    return `<h2 class="over-h">You have lost ${rec.n} lives in this place</h2>
+      <p data-say>${sound ? 'Your choice was sound. You could not pay for it, and the work took the last of your strength. Keep more silver, or sell some silk, before you choose.' : 'Slow down. A way that cost a life is marked with a red X. Check which sources deserved your trust before you choose again.'}</p>
+      ${tried.length ? `<ul class="triedlist">${tried.map(c => `<li data-say><span class="nomark" aria-hidden="true">✗</span> ${fmt(c.text)}</li>`).join('')}</ul>` : ''}
+      ${whyBox({ scene: sceneId }, sc, ch, sound)}`;
   }
 
   /* ---------- views ---------- */
@@ -486,7 +550,7 @@
           : `<button type="button" class="btn big" data-act="play">Play</button>`}</div>
         <canvas class="scene-pic" data-art="scene:caravan" role="img" aria-label="A line of camels crosses the dunes at sunset, drawn in pixels."></canvas>
         <details class="codein"><summary>I have a travel code</summary>
-          <div class="form" id="codeform" data-form><div class="field"><label for="f-code">Travel code from your last stop</label><input id="f-code" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="24" placeholder="XXXX-XXXX-XXXX-XXXX"></div>
+          <div class="form" id="codeform" data-form><div class="field"><label for="f-code">Travel code from your last stop</label><input id="f-code" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="36" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX"></div>
           <p class="err" id="code-err" role="alert" hidden></p><div class="row"><button type="button" class="btn quiet" data-act="code">Go to my stop</button></div></div></details>
       </div>`;
     },
@@ -500,6 +564,7 @@
       if (t === 'decision') return html + readPlace(sc) + modeLine;
       if (t === 'checkpoint') return stopCard(sc);
       html += `<div class="read" data-say>${paras(sc.text || [])}</div>`;
+      if (t === 'relay' || t === 'fork') html += newsBox() + readTrade();
       if (t === 'relay') {
         html += `<p class="prompt" data-say>What do you do?</p><div class="choices">
           <button type="button" class="choice" data-act="relay" data-c="go"><span data-say>${fmt(sc.goText, true)}</span></button>
@@ -514,13 +579,14 @@
           <canvas class="scene-pic" data-art="scene:constantinople" role="img" aria-label="Constantinople seen from the water, drawn in pixels. A great dome stands above the sea walls."></canvas>
           <p class="fine" data-say>${fmt(sc.picture)}</p>
           <div class="read" data-say>${paras(sc.text)}<p>${fmt(mine)}</p></div>
+          ${saleBox()}
           <section class="box real"><h2>How rare was this?</h2><div data-say>${paras(sc.rare)}</div>${sourceLine({ source: 'sauma' })}</section>
           <section class="box no"><h2>What came next</h2><p data-say>${fmt(sc.epilogue)}</p>${sourceLine({ source: 'stones' })}</section>
           <details class="more"><summary>${esc(STORY.meanwhile[sc.meanwhile].where)}</summary><p>${fmt(STORY.meanwhile[sc.meanwhile].text)}</p></details>
           <section class="stopcard"><p class="label">Stop 5 of 5 complete</p>${codeBox(E.encode(STORY, WORLD, S), 'Travel code: you reached Constantinople')}<p class="fine">Take a screenshot of this card for your teacher. The exit ticket comes next.</p></section>
           <div class="row"><button type="button" class="btn" data-act="toEt">Go to the exit ticket</button></div>`;
       } else if (t === 'relayEnd') {
-        html += `<div class="row"><button type="button" class="btn" data-act="unrelay">Go on with Yusuf after all</button><button type="button" class="btn quiet" data-act="toEt">End my journey here</button></div>`;
+        html += saleBox() + `<div class="row"><button type="button" class="btn" data-act="unrelay">Go on with Yusuf after all</button><button type="button" class="btn quiet" data-act="toEt">End my journey here</button></div>`;
       }
       return html + modeLine;
     },
@@ -539,7 +605,7 @@
     death() {
       const o = V.last, sc = scene(o.scene), ch = sc.choices.find(c => c.id === o.choice), f = STORY.fates[o.fate];
       const sound = o.fate === 'exhaustion' && ch.kind === 'best';
-      const miss = sound ? `Your choice was sound. You had too little silver to pay for it, and the work took strength that you no longer had.` : sc.miss[ch.id];
+      const miss = sound ? `Your choice was sound. You had too little silver to pay for it, and the work took strength that you no longer had.${S.tr.silk + S.tr.purple > 0 ? ' Selling a bale of silk in the market first would have paid for it.' : ''}` : sc.miss[ch.id];
       return `${whereLine(sc.place, sc.date)}<h1 class="h death" data-say>${esc(curly(f.line))}</h1>
         <div class="read" data-say>${paras(f.text)}</div>
         ${S.dog ? `<p class="bori-line" data-say>Bori whines and licks your hand. He will wait with you at the start of this place.</p>` : ''}
@@ -574,7 +640,9 @@
         <p class="prompt" data-say>${esc(part.ask)}</p><div class="choices">${opts}</div>${fb}`;
     },
     final() {
-      const sum = E.skillSummary(STORY, S), code = E.encode(STORY, WORLD, S), arrived = S.ended === 'arrived';
+      const sum = E.skillSummary(STORY, S), arrived = S.ended === 'arrived';
+      delete S.finalPts; const eb0 = endBonus(E.encode(STORY, WORLD, S)); if (eb0) S.finalPts = E.points(S) + eb0.bonus;
+      const code = E.encode(STORY, WORLD, S);
       const rows = Object.entries(STORY.skills).map(([k, sk]) => {
         const s = sum[k]; if (!s.seen) return '';
         return `<tr><td>${esc(sk.name)}</td><td><span class="dots" role="img" aria-label="${s.right} of ${s.seen} on the first try">${s.items.map(it => `<span class="dot ${it.ok ? 'on' : 'off'}"></span>`).join('')}</span></td><td class="num">${s.right} of ${s.seen}</td></tr>`;
@@ -656,6 +724,8 @@
         <h2>Stops and time</h2><div class="scroll"><table><thead><tr><th>Stop</th><th>Places</th><th>Words on a careful first pass</th><th>Minutes at 100 words a minute, plus walking</th></tr></thead><tbody>${R.stops.map(x => `<tr><td>${esc(x.name)}</td><td>${esc(x.places)}</td><td class="num">${x.words}</td><td class="num">${x.minutes}</td></tr>`).join('')}</tbody></table></div>
         <h2>Decision key</h2><div class="scroll"><table><thead><tr><th>Where</th><th>Skill</th><th>Best choice</th><th>Claim, evidence, reasoning</th></tr></thead><tbody>${keyRows}</tbody></table></div>
         <h2>Source key</h2><div class="scroll"><table><thead><tr><th>Where</th><th>Source</th><th>Stamp</th><th>Evidence that counts as sound</th></tr></thead><tbody>${srcRows}</tbody></table></div>
+        <h2>Trade key</h2><p>Silk for one bale: ${Object.keys(STORY.trade.silk).map(k => `${esc(townName(k))} ${STORY.trade.silk[k]}`).join(', ')}, and ${STORY.trade.end.plain} at the end of the road (purple silk ${STORY.trade.end.purple}). The purple root costs ${STORY.trade.dye.cost} at Shazhou. A merchant at Kashgar offers ${STORY.trade.dye.offer} for it. A dyer at Urgench or in Persia turns every bale a student carries purple.</p>
+        <div class="scroll"><table><thead><tr><th>Market</th><th>Sold in</th><th>Load that sells well</th><th>Load that does not</th><th>Who shows the clue</th><th>The inference</th></tr></thead><tbody>${Object.entries(STORY.trade.deals).map(([k, D]) => { const g = D[D.good], b = D[D.good === 'a' ? 'b' : 'a']; return `<tr><td>${esc(townName(k))}</td><td>${esc(D.next)}</td><td>${esc(g.name)} (costs ${D.cost}, sells for ${D.pay})</td><td>${esc(b.name)} (sells for ${D.scrap || 'nothing'})</td><td>${esc(D.clueName)}</td><td>${esc(D.why)}</td></tr>`; }).join('')}</tbody></table></div>
         <h3>Exit ticket, version 1 (in the game)</h3><ol>${et}</ol>
         <h3>Exit ticket, version 2 (on paper)</h3><p>${esc(m.paperPrompt)} ${esc(m.paperPromptPlus)}</p>
         <h2>Standards</h2><div class="scroll"><table><tbody>${T.standards.map(x => `<tr><td style="white-space:nowrap">${esc(x.code)}</td><td>${esc(x.text)}</td></tr>`).join('')}</tbody></table></div>
@@ -665,6 +735,7 @@
         <li>${R.world.maps} places, ${R.world.people} people, ${R.world.advisers} sources to judge, ${R.world.sources} real-source markers, ${R.world.cards} ledger cards, and ${R.world.sights} cards for real places. Every one can be reached on foot, and the choices that can be made on foot match the story exactly.</li>
         <li>Lottery odds over all 366 birthdays: ${Object.entries(R.odds).map(([r, p]) => `${STORY.roles[r].title.toLowerCase()} ${p}%`).join(', ')}.</li>
         <li>Travel codes: ${R.typoCaught} of ${R.typoTotal} single-character typos rejected; ${R.codeFalsePositive} percent of random codes accepted. Every stop code restores the right stop.</li>
+        ${R.trade ? `<li>Trading: every possible plan was tried for every rank. The most silver a traveler can end with is ${Object.entries(R.trade.best).map(([r, n]) => `${STORY.roles[r].title.toLowerCase()} ${n}`).join(', ')}. No trading plan can kill a traveler who makes every strong choice.</li>` : ''}
         <li>Style lint: no em dashes, no sentence fragments at paragraph ends, no rhetorical questions, and the best choice is never the longest option.</li></ul>
         <h2>Known limits and judgment calls</h2><ol>${T.limits.map(t => `<li>${esc(curly(t))}</li>`).join('')}</ol>
         <h2>Reuse</h2><p>${esc(curly(T.reuse))}</p>
@@ -679,9 +750,9 @@
     const reached = d => d.arrived ? 'Constantinople' : d.relay ? 'Stopped at Kashgar' : 'Stop ' + d.stop + ' of 5';
     const srcName = key => { const [m, id] = key.split('.'); const e = WORLD.maps[m].ents.find(x => x.id === id); return (e && e.claim ? World.advName(e) : 'Real source') + ' (' + STORY.places[STORY.scenes[m].place].name + ')'; };
     const tr = rows.map(r => {
-      if (!r.data) return `<tr><td>${esc(r.label)}</td><td colspan="11" class="nomark">No valid code on this line</td></tr>`;
+      if (!r.data) return `<tr><td>${esc(r.label)}</td><td colspan="14" class="nomark">No valid code on this line</td></tr>`;
       const d = r.data, dec = d.items.filter(i => i.faced), missed = d.stampList.filter(x => !x.ok).map(x => srcName(x.key));
-      return `<tr><td>${esc(r.label)}</td><td>${esc(STORY.meta.cohorts[d.cohort] || '')} ${d.number || ''}</td><td>${esc(STORY.roles[d.role].title)}</td><td>${reached(d)}</td><td>${d.route === 'N' ? 'North' : d.route === 'S' ? 'South' : '–'}</td><td class="num">${d.deaths}${d.deathsCapped ? '+' : ''}</td><td class="num">${dec.filter(i => i.ok).length}/${dec.length}</td><td class="num">${d.stamps.right}/${d.stamps.seen}</td><td class="num">${d.links.right}/${d.links.seen}</td><td class="num">${d.goods}</td><td>${d.et ? d.et.map(cell).join(' ') : 'not done'}</td><td>${missed.length ? esc(missed.join('; ')) : 'none'}</td></tr>`;
+      return `<tr><td>${esc(r.label)}</td><td>${esc(STORY.meta.cohorts[d.cohort] || '')} ${d.number || ''}</td><td>${esc(STORY.roles[d.role].title)}</td><td>${reached(d)}</td><td>${d.route === 'N' ? 'North' : d.route === 'S' ? 'South' : '–'}</td><td class="num">${d.deaths}${d.deathsCapped ? '+' : ''}</td><td class="num">${dec.filter(i => i.ok).length}/${dec.length}</td><td class="num">${d.stamps.right}/${d.stamps.seen}</td><td class="num">${d.links.right}/${d.links.seen}</td><td class="num">${d.goods}</td><td class="num">${d.points === null ? '–' : d.points}</td><td>${d.silk === null ? '–' : d.silk + (d.purple ? ' + ' + d.purple + ' purple' : '')}</td><td class="num">${d.deals === null ? '–' : d.good + '/' + d.deals}</td><td>${d.et ? d.et.map(cell).join(' ') : 'not done'}</td><td>${missed.length ? esc(missed.join('; ')) : 'none'}</td></tr>`;
     }).join('');
     let summary = '';
     if (good.length) {
@@ -696,7 +767,7 @@
       summary = `<h3>Class summary (${good.length} valid ${good.length === 1 ? 'code' : 'codes'})</h3><p class="fine">Share of decisions made correctly on the first try, by skill.</p><div class="bars">${bars}</div>
         <p><b>Sources judged right on the first try:</b> ${tot[0]} of ${tot[1]}.<br><b>Real sources matched on the first try:</b> ${tot[2]} of ${tot[3]}.<br><b>Sources most often misjudged:</b> ${hardest || 'none yet'}.<br><b>Exit ticket, first try:</b> claim ${etp[0]}, evidence ${etp[1]}, reasoning ${etp[2]}.<br><b>Average lives lost:</b> ${avg}.</p>`;
     }
-    return `${summary}<div class="scroll"><table id="dtable"><thead><tr><th>Label</th><th>Seat</th><th>Rank</th><th>Reached</th><th>Road</th><th>Lives lost</th><th>Decisions</th><th>Sources judged</th><th>Sources matched</th><th>Goods</th><th>C / E / R</th><th>Misjudged on the first try</th></tr></thead><tbody>${tr}</tbody></table></div>`;
+    return `${summary}<div class="scroll"><table id="dtable"><thead><tr><th>Label</th><th>Seat</th><th>Rank</th><th>Reached</th><th>Road</th><th>Lives lost</th><th>Decisions</th><th>Sources judged</th><th>Sources matched</th><th>Goods</th><th>Points</th><th>Silk</th><th>Good trades</th><th>C / E / R</th><th>Misjudged on the first try</th></tr></thead><tbody>${tr}</tbody></table></div>`;
   }
 
   /* ---------- render ---------- */
@@ -804,6 +875,7 @@
     enterScene(id);
   }
   function enterScene(id) {
+    readNote = ''; readTeach = null; readMiss = null;
     const note = E.enter(STORY, S, id), t = STORY.scenes[id].type;
     if (t === 'checkpoint') Sfx.play('stop'); else if (t === 'ending') Sfx.play('win');
     show('scene', { note });
@@ -907,10 +979,11 @@
     const last = { scene: o.scene, choice: o.choice.id, fate: o.fate, paid: o.paid, worked: o.worked, free: o.free, dSilver: o.dSilver, dHearts: o.dHearts, next: o.next, review };
     show(o.died ? 'death' : 'result', { last });
   }
+  function afterTrade() { save(); render(true); const m = $('#market'); if (m && m.scrollIntoView) m.scrollIntoView({ block: 'nearest' }); }
   function takeRoad(id) { if (S.scene === 'relay') E.enter(STORY, S, 'fork'); const r = STORY.scenes.fork.roads.find(x => x.id === id); S.route = r.id; goScene(r.next); }
   /* what the walk-around view may ask of the game */
   const host = {
-    state: () => S, fmt, sourceCard, moneyWord, commit, road: takeRoad,
+    state: () => S, fmt, sourceCard, moneyWord, commit, road: takeRoad, whyHelp, tradeSummary,
     blocked: () => !!openPanel || !sheet.hidden,
     wide(on) { stage.classList.toggle('rpgwide', !!on); },
     changed() { save(); updateHud(); },
@@ -931,6 +1004,7 @@
       if (!E.validDate(draft.month, draft.day)) { err.textContent = 'That month does not have that many days. Check your birthday.'; err.hidden = false; return; }
       const dg = E.birthDigits(draft.month, draft.day);
       S = E.newState(STORY, E.roleForNumber(STORY, E.birthNumber(draft.month, draft.day)), draft.cohort, Math.min(63, +draft.number || 0));
+      S.flags['v_' + STORY.scenes[STORY.start].place] = 1;      // the first place counts as visited, for the passport
       E.enter(STORY, S, STORY.start); Sfx.play('stamp');
       if (RPG.active()) { save(); updateHud(); RPG.closeOver(); RPG.over('reveal', revealHtml(dg), false, () => RPG.refresh(), 'Begin'); RPG.refresh(); }
       else show('scene', { note: null, reveal: dg });
@@ -963,20 +1037,43 @@
     retry() { const note = E.restore(STORY, S); show('scene', { note }); },
     skipCut() { endCut(); },
     relay(el) { goScene(el.dataset.c === 'stop' ? 'relayEnd' : scene().next); },
-    unrelay() { S.ended = null; goScene('fork'); },
+    unrelay() { S.ended = null; delete S.finalPts; goScene('fork'); },
     road(el) { takeRoad(el.dataset.c); },
     toEt() { show('et', { part: 0, picked: null }); },
     rankMeet(el) {
       const id = S.scene, e = WORLD.maps[id].ents.find(x => x.id === el.dataset.id), gk = 'g_' + id + '.' + e.id; if (!e || S.flags[gk]) return;
-      S.flags[gk] = true; E.award(S, 'rank_' + gk, 5, 'Met someone only your rank meets'); if (e.gift) { if (e.gift.silver) S.silver = Math.max(0, S.silver + e.gift.silver); if (e.gift.hearts) S.hearts = Math.min(E.MAX_HEARTS, S.hearts + e.gift.hearts); }
+      S.flags[gk] = true; E.award(S, 'rank_' + gk, 5, 'Met someone only your rank meets'); readNote = ''; if (e.gift) { if (e.gift.silver) S.silver = Math.max(0, S.silver + e.gift.silver); if (e.gift.hearts) S.hearts = Math.min(E.MAX_HEARTS, S.hearts + e.gift.hearts); }
       save(); render(true);
     },
-    silkBuy() { const pr = WORLD.silkPrice[S.scene], b = S.flags.bolts || 0; if (pr > 1 || b >= WORLD.silkBuy || S.silver < pr) return; S.silver -= pr; S.flags.bolts = b + 1; S.flags.boughtSilk = 1; save(); render(true); },
-    silkSell() { const pr = WORLD.silkPrice[S.scene], b = S.flags.bolts || 0; if (pr <= 1 || !b) return; S.silver += pr * b; S.flags.bolts = 0; S.flags.soldSilk = (S.flags.soldSilk || 0) + pr * b; if (pr >= 4) { S.flags.soldWest = 1; E.award(S, 'a_silk', 25, 'Achievement: Silk trader'); } save(); render(true); },
+    rankSell(el) {
+      const id = S.scene, e = WORLD.maps[id].ents.find(x => x.id === el.dataset.id), gk = 'g_' + id + '.' + (e || {}).id; if (!e || !e.buys || S.flags['sold_' + gk] || S.tr.silk < 1) return;
+      S.tr.silk--; S.silver += e.buys; S.flags['sold_' + gk] = true; save(); render(true);
+    },
+    /* Read mode trades: the same engine calls as the picture */
+    tSilk(el) {
+      const n = +el.dataset.n, purple = !!el.dataset.p;
+      const k = n > 0 ? E.buySilk(STORY, S, n) : E.sellSilk(STORY, S, -n, purple);
+      readNote = k ? `You ${n > 0 ? 'bought' : 'sold'} ${balesW(k)}${purple ? ' of purple silk' : ''}.` : ''; Sfx.play('pick'); afterTrade();
+    },
+    tDeal(el) {
+      const D = E.dealHere(STORY, S), had = D && D.mine; if (!D || !E.takeDeal(STORY, S, el.dataset.k)) return;
+      readNote = had ? `You hand back the ${esc(D[had].name)} and load the ${esc(D[el.dataset.k].name)}.` : 'You tie the load onto a camel.'; Sfx.play('pick'); afterTrade();
+    },
+    tDrop() { if (E.dropDeal(STORY, S)) { readNote = 'You hand the load back.'; Sfx.play('pick'); afterTrade(); } },
+    tDye(el) {
+      const k = el.dataset.k, P = STORY.trade.purple; let ok = false;
+      if (k === 'buy') { ok = E.buyDye(STORY, S); readNote = fmt(P.got.slice(1)); }
+      else if (k === 'back') { ok = E.returnDye(STORY, S); readNote = 'You hand the purple root back.'; }
+      else if (k === 'sell') { ok = E.sellDye(STORY, S); readNote = fmt(P.sold.slice(1)); }
+      else if (k === 'use') { ok = E.useDye(STORY, S) > 0; readNote = fmt(P.dyed.slice(1)) + ' ' + esc(P.after); }
+      if (ok) { Sfx.play(k === 'use' ? 'right' : 'pick'); afterTrade(); } else readNote = '';
+    },
     sortPick(el) {
       const k = el.dataset.k, [id, adv, q] = k.split('.'), e = WORLD.maps[id].ents.find(x => x.id === adv), ok = e.sway[q] === +el.dataset.d;
       S.sortRec = S.sortRec || {}; if (!(k in S.sortRec)) S.sortRec[k] = ok ? 1 : 0;
-      if (ok) { readSorted[k] = 1; readMiss = null; } else readMiss = k;
+      readTeach = null;
+      if (ok) { readSorted[k] = 1; readMiss = null; readMissN = 0; }
+      else { readMissN = readMiss === k ? readMissN + 1 : 1; readMiss = k; if (readMissN >= 2) { readSorted[k] = 1; readTeach = k; readMiss = null; readMissN = 0; } }
       save(); updateHud(); render(true);
     },
     adopt() { if (!S.dog) { S.dog = { name: 'Bori', mood: 2 }; E.award(S, 'bori', 10, 'Bori joins you'); save(); render(true); } },
@@ -1012,10 +1109,12 @@
         g.n++; g.right += d.stamps.right + d.links.right + d.items.filter(i => i.ok).length; g.seen += d.stamps.seen + d.links.seen + d.items.filter(i => i.faced).length; if (d.arrived) g.arrived++; }
       const rows = Object.entries(groups).map(([c, g]) => ({ name: STORY.meta.cohorts[c] || 'Other', n: g.n, arrived: g.arrived, pct: g.seen ? Math.round(100 * g.right / g.seen) : null })).sort((a, b) => (b.pct === null ? -1 : b.pct) - (a.pct === null ? -1 : a.pct) || b.n - a.n);
       const col = ['#39ff14', '#00e5ff', '#ff4df0', '#ffe600'];
+      const top = Object.values(seat).filter(d => d.points !== null).sort((a, b) => b.points - a.points).slice(0, 8);
       const el = document.createElement('div'); el.className = 'boardview'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Cohort board');
       el.innerHTML = `<div class="board-in"><p class="label">Surviving the Silk Road</p><h2>Source judges: class standings</h2>
-        <p class="fine">The score is the share of sources stamped, real sources matched, and decisions made right on the first try. It counts each student once and shows no names.</p>
+        <p class="fine">The bar is the share of sources stamped, real sources matched, and decisions made right on the first try. It counts each student once and shows no names.</p>
         <ol class="board-rows">${rows.map((r, i) => `<li><span class="b-name">${i === 0 && r.pct !== null && rows.length > 1 && r.pct > (rows[1].pct === null ? -1 : rows[1].pct) ? '<span aria-hidden="true">★ </span>' : ''}${esc(r.name)}</span><span class="b-track"><span class="b-fill" style="width:${r.pct === null ? 0 : Math.max(4, r.pct)}%;background:${col[i % 4]}"></span></span><span class="b-pct">${r.pct === null ? 'not yet' : r.pct + '%'}</span><span class="b-n">${r.n} ${r.n === 1 ? 'student' : 'students'}, ${r.arrived} reached Constantinople</span></li>`).join('')}</ol>
+        ${top.length ? `<h2 class="board-h2">Top travelers by points</h2><ol class="board-top">${top.map(d => `<li><span class="b-seat">${esc(STORY.meta.cohorts[d.cohort] || 'Other')}${d.number ? ' ' + d.number : ''}</span><span class="b-role">${esc(STORY.roles[d.role].title)}</span><b>${d.points}</b></li>`).join('')}</ol><p class="fine">Points include silver and goods at the end of the road. Ranks do not start with the same money.</p>` : ''}
         <button type="button" class="btn" data-act="closeBoard">Close</button></div>`;
       document.body.appendChild(el); el.querySelector('button').focus();
       el.addEventListener('keydown', ev => { if (ev.key === 'Escape') actions.closeBoard(); });
@@ -1033,7 +1132,8 @@
     const el = ev.target; if (!S || !el || !el.dataset) return;
     const id = S.scene;
     if (el.dataset.stamp) {
-      const who = el.dataset.stamp, tv = $('#v-' + who).value, rv = $('#r-' + who).value, st = World.stamps(S, id);
+      const who = el.dataset.stamp, tv = $('#v-' + who).value, ent = WORLD.maps[id].ents.find(e => e.id === who), st = World.stamps(S, id);
+      let rv = $('#r-' + who).value; if (tv !== '' && rv && ent.sway && ent.sway[rv] !== (+tv ? 1 : -1)) rv = '';
       if (!V.draft) V.draft = {};
       V.draft[who] = { t: tv === '' ? undefined : +tv, r: rv || undefined };
       if (tv !== '' && rv) { for (const q of Object.keys(WORLD.maps[id].ents.find(e => e.id === who).asks)) World.asked(S, id, who)[q] = 1; st[who] = { t: +tv, r: rv }; Sfx.play('stamp'); } else delete st[who];
@@ -1066,7 +1166,7 @@
   function start(hot) {
     const saved = (hot && hot.S) ? hot : store.get(KEY);
     if (saved && saved.S && saved.S.v === 2 && !saved.S.pre && STORY.scenes[saved.S.scene] && STORY.roles[saved.S.role]) {
-      S = saved.S; const v = saved.V || {};
+      S = E.upgrade(STORY, saved.S); const v = saved.V || {};
       V = { name: views[v.name] ? v.name : 'scene', last: v.last, part: v.part, picked: v.picked };
       if ((V.name === 'result' || V.name === 'death') && !V.last) V = { name: 'scene' };
       if (!(hot && hot.S)) V = { name: 'title', resumeTo: V };   // a returning player lands on the title with "Continue"

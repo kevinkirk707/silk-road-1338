@@ -17,7 +17,9 @@ const NOTES = {
     `A fourteen-year-old who carries a paiza. The pass was real. Its young owner is not.`,
     `The stalls, the gate guards, and every small remark by a bystander. The facts on the ledger cards are real, and their sources are listed below.`,
     `The pictures and the sounds. The pictures were drawn for this game from what historians know about the clothes, animals, and buildings of the time. They are not evidence about the past. That includes the caravan on the title page and the view of Constantinople on the last page.`,
-    `The silk prices on the market boards. Silk really did cost more the farther west it went, but the exact numbers are made for the game. The lines that change with your rank are invented too.`,
+    `The silk prices in every market. Silk really did cost more the farther west it went, but every number is made for the game. So are the limit of 12 bales and the 1 note that Yusuf pays at each new place. The lines that change with your rank are invented too.`,
+    `Every trader, every side load, and every clue in the markets. The goods are real, and so are the directions they moved: tea to the horse herders of the northwest, rhubarb out of the mountains near Ganzhou, melons at Shazhou, salt on the floor of the Lop desert, felt made by herders, cotton at Kashgar, fish and wheat at Tana, hazelnuts at Trebizond, and wool cloth from Italy. The sellers, their words, and the prices are invented.`,
+    `The purple root story. Purple root is real, and dyers in China used it to turn silk purple. Purple was the color of the emperors in Constantinople. Their own purple came from sea snails, not from a root. The root digger, the cloth merchant, the master dyer, the palace buyer, and all the prices are made for the game.`,
     `The people that only one rank can meet, and Bori the dog. They are made for this game. The facts they share are real: post stations for the khan's officials, taxes at city gates, and Persian as a written language of Mongol government.`,
     `The five curiosities. Four are real kinds of objects from the time: a pet cricket, a chess piece, a Venetian gold coin, and a blue stone. Where each one turns up in the game is invented. The fifth is a joke.`,
     `The lines you read when you look at an animal, a well, or a building. Some of them repeat real details from Marco Polo, William of Rubruck, a merchant's handbook, and books about animals. The moment around each detail is invented.`,
@@ -27,6 +29,7 @@ const NOTES = {
   guesses: [
     { q: `Did people outside China refuse the khan's paper money?`, a: `We think so, but no source describes the bread seller. The handbook says that the khan forced people to accept paper. When a ruler in Persia tried the same thing in 1294, the markets shut down.` },
     { q: `Did the Golden Horde honor a pass from China?`, a: `The Mongol kingdoms were related and sent envoys to each other. We have no record of this exact case.` },
+    { q: `Would the emperor's palace really have bought purple silk from a traveler?`, a: `We do not know of a case. Purple cloth was controlled by the emperors, and it marked their family. The sale in the game is a guess about what that would mean for a seller.` },
     { q: `Did silk really sell for many times its price?`, a: `The handbook shows that silk was cheap in China. The size of the profit in this story does not come from a source.` },
     { q: `How deadly was the real road?`, a: `Nobody knows. No source counted the dead. One source says that the road was perfectly safe. Others describe deserts, sickness, and war. This game kills you often so that you will read carefully. Your job as a historian is to weigh the sources.` }
   ],
@@ -97,6 +100,19 @@ const NOTES = {
     { use: `Ledger: cobalt from Persia in Yuan porcelain`, cite: `The Cleveland Museum of Art, blue-and-white jar of the Yuan dynasty, object 1962.154.`, url: `https://www.clevelandart.org/print/art/1962.154` },
     { use: `Ledger: the oldest dated printed book`, cite: `University of Oxford, Cabinet, "The world's earliest dated printed book: The Diamond Sutra, 868 CE."`, url: `https://www.cabinet.ox.ac.uk/worlds-earliest-dated-printed-book-diamond-sutra-868-ce` },
     { use: `Ledger: paper from China to the Muslim lands`, cite: `Jonathan M. Bloom, "Revolution by the Ream: A History of Paper," Aramco World (1999).`, url: `https://archive.aramcoworld.com/issue/199903/revolution.by.the.ream-a.history.of.paper.htm` },
+    { use: `Trade: goods sold at Tana (wax, pepper, ginger, wheat, wine from Greek lands, fish and caviar)`, cite: `Francesco Pegolotti, The Practice of Commerce, translated by Henry Yule in Cathay and the Way Thither, volume 2, Digital Silk Road Project.`, url: `https://dsr.nii.ac.jp/toyobunko/III-2-F-b-2/V-2/page/0056.html.en` },
+    { use: `Trade: rhubarb in the mountains of Tangut, and cotton and gardens at Kashgar`, cite: `Marco Polo and Rustichello of Pisa, The Travels of Marco Polo (about 1298), Yule and Cordier translation, book 1.`, url: `https://www.gutenberg.org/ebooks/10636` },
+    { use: `Trade: tea carried west and north to be traded for horses`, cite: `Wikipedia, "Tea Horse Road."`, url: `https://en.wikipedia.org/wiki/Tea_Horse_Road` },
+    { use: `Trade: the country around Shazhou was called the prefecture of melons`, cite: `Wikipedia, "Dunhuang."`, url: `https://en.wikipedia.org/wiki/Dunhuang` },
+    { use: `Trade: pilgrims and gifts at the cave temples in the 1340s`, cite: `Wikipedia, "Stele of Sulaiman" (a stone of 1348 that names people who gave to a temple at the caves).`, url: `https://en.wikipedia.org/wiki/Stele_of_Sulaiman` },
+    { use: `Trade: the crust of hard salt on the floor of the Lop desert`, cite: `Aurel Stein, Innermost Asia, volume 1 (1928), Digital Silk Road Project.`, url: `https://dsr.nii.ac.jp/toyobunko/T-VIII-5-A-a-3/V-1/page/0397.html.en` },
+    { use: `Trade: herders made felt from wool, and cotton cloth reached them from the south`, cite: `William of Rubruck, The Journey of William of Rubruck (1253 to 1255), translated by W. W. Rockhill, Silk Road Seattle.`, url: `https://depts.washington.edu/silkroad/texts/rubruck.html` },
+    { use: `Trade: grain from the Black Sea fed Constantinople and the cities of Italy`, cite: `Medievalists.net, "New Research on How the Black Death Reached Europe" (2021), on a study by Hannah Barker in Speculum.`, url: `https://www.medievalists.net/2021/01/black-death-europe/` },
+    { use: `Trade: hazelnuts as an export of Trebizond`, cite: `Sam Topalidis, "Hazelnuts in Northern Türkiye" (2025), PontosWorld.`, url: `https://mail.pontosworld.com/index.php/history/sam-topalidis/915-hazelnuts-in-northern-turkiye` },
+    { use: `Trade: merchants from Venice and Genoa sold silk, linen, and wool cloth at Trebizond`, cite: `Limen Project, "Trebizond: Port Description."`, url: `https://www.limenproject.net/?p=517` },
+    { use: `Purple root (gromwell, called zicao in China) as a purple dye for silk, and how the dyeing is done`, cite: `Wikipedia, "Lithospermum erythrorhizon."`, url: `https://en.wikipedia.org/wiki/Lithospermum_erythrorhizon` },
+    { use: `Purple root among the plant dyes of ancient China`, cite: `Journal of the American Institute for Conservation 39, number 2 (2000), article 5, section 2, "Traditional Chinese dyes."`, url: `https://cool.culturalheritage.org/jaic/articles/jaic39-02-005_2.html` },
+    { use: `Purple as the color of the emperors in Constantinople`, cite: `Wikipedia, "Born in the purple" and "Tyrian purple."`, url: `https://en.wikipedia.org/wiki/Born_in_the_purple` },
     { use: `Reading rate used for the time estimates`, cite: `Jan Hasbrouck and Gerald Tindal, oral reading fluency norms (2017), as published by Reading Rockets.`, url: `https://www.readingrockets.org/article/fluency-norms-chart-2017-update` },
     { use: `Wording of the California standards`, cite: `California Department of Education, History-Social Science Content Standards, grade 7.`, url: `https://www2.cde.ca.gov/cacs/history?page=24` },
     { use: `Base map`, cite: `Natural Earth land polygons (public domain), conic conformal projection. Lakes are drawn as plain ovals.`, url: `https://www.naturalearthdata.com/` }
@@ -107,21 +123,24 @@ const NOTES = {
     what: [
       `A history game about judging sources. Students are assigned a rank by birthday, then try to walk from Khanbaliq to Constantinople in 1338. The road is cut into five stops, and each stop is planned for one sitting of 10 to 20 minutes.`,
       `In every place, students question the people who give advice, stamp each one Trust or Doubt with a piece of evidence, and match each real source to the person it supports. Then they act. The stamps stay sealed until they act, and the feedback opens them in claim, evidence, and reasoning form.`,
+      `Trading is a second, optional game about inference. Every town sells silk, and the price rises at every stop toward the west. Two traders in each town sell one load each for the next stop: one is wanted there, and the other is already cheap there. One person or thing in the same market shows which is which, but never says it. At the next stop the game sells the load and names the clue. A purple root bought at Shazhou can turn silk purple at Urgench or in Persia, if the student does not sell it at Kashgar first.`,
       `Mashing and guessing do not work. The way out stays shut until every source is judged, a wrong match must be tried again, and after a death every wrong stamp has to be made again. The record keeps first tries only.`
     ],
     explore: [
       `Explore mode is the game: a small place to walk around with the arrow keys or by clicking. One press of Play starts it. A clerk a few steps away runs the birthday lottery and asks for cohort and number.`,
       `Read mode gives the same people, questions, stamps, matches, and choices as one page of text with menus. It is the version to use with a screen reader. The switch is in the tools under each place, and a class link that ends in #read starts there.`,
       `Sound is on at a low volume. The Sound button or the M key turns it off, and a link that ends in #quiet starts with sound off. The Listen button reads every line aloud.`,
+      `The Next step button (or the G key) walks to the next source to judge. Once every source is judged, it lists every way out of the place. A way that already cost a life carries a red X. A student who wanders for 45 seconds gets an arrow, and Bori the dog trots ahead.`,
       `Number keys pick answers. J opens the Journal, which holds every claim, answer, and stamp for the current place and the ledger of goods. B opens the Bag.`
     ],
     run: [
       `Give students the link or the file. They press Play, walk to the clerk, and enter month, day, cohort, and number. Give 30 seconds to compare ranks, then ask whether the lottery was fair.`,
       `Plan one stop per sitting. Each stop ends on a stop card with the student's stamps and a travel code. Students take a screenshot of the card or copy the code.`,
+      `Travel codes now have 24 characters in six groups of four, because they carry points, silver, silk, and trades. Old 16-character codes still work. If you collect codes in a Google Form with response validation, use this pattern: ^([0-9A-Za-z]{4}-){3}[0-9A-Za-z]{4}(-[0-9A-Za-z]{4}-[0-9A-Za-z]{4})?$`,
       `Paste the codes into the reader above to see who finished the stop, which sources each student misjudged on the first try, and class totals.`,
       `The next day, students press Continue. A student on a different Chromebook opens "I have a travel code" on the title screen and types the code from the last stop.`,
       `The fifth stop ends in Constantinople. Exit ticket version 1 follows (claim, evidence, reasoning as one three-part item) and takes about four minutes. Version 2, the CER paragraph on paper, is on the final screen.`,
-      `Debrief: Which source fooled you, and what was the tell? How did your rank change what the same choice cost?`
+      `Debrief: Which source fooled you, and what was the tell? How did your rank change what the same choice cost? Which trade clue did you read right, and what was your inference? Why did a merchant's heir end the road richer than a camel puller who traded just as well?`
     ],
     preview: `To preview each rank yourself, enter January 1 (envoy's aide), January 3 (merchant's heir), January 4 (clerk's apprentice), or March 14 (camel puller).`,
     homework: `A stop can also be assigned as homework. The travel code carries progress between home and school.`,
@@ -138,8 +157,11 @@ const NOTES = {
     ],
     limits: [
       `A stamp is a multiple-choice form of sourcing. It shows which question a student leaned on. It does not show a student's own words. The paper CER paragraph does that.`,
-      `Travel codes hold first tries only: one mark for each source judged and each real source matched. A code restores the stop, silver, lives lost, and the record. It does not restore the Journal or which ledger cards were found, only how many.`,
-      `The time for each stop is an estimate from word counts at 100 words a minute plus walking. It has not been timed with students.`,
+      `Travel codes hold first tries only: one mark for each source judged and each real source matched. A code restores the stop, silver, lives lost, points, silk, the purple root, a side load, Bori, and the record. It does not restore the Journal or which ledger cards were found, only how many.`,
+      `Wealth counts as points at the end of the road, one point for each piece of silver. This is true to history and unfair by design: a merchant's heir starts with 10 notes and 4 bales, and a camel puller starts with 1 note. With every inference right, a camel puller can end near 90 and a merchant's heir above 300. Say this aloud before students compare scores, or compare within a rank.`,
+      `The trade goods and the directions they moved are real, but the prices are not, and one side load per town is a game rule. The clue in each market is invented evidence. It is there to practice inference, and it is not a source.`,
+      `Wages changed with trading. A camel puller and a clerk's apprentice now get 1 at each new place, so a careful student who never trades can always pay for the strong choice. A student who spends everything on silk has to pay with strength instead.`,
+      `The time for each stop is an estimate from word counts at 100 words a minute plus walking. It has not been timed with students. Trading is not counted. A student who reads the clue and both traders in a town reads about 140 more words there, which is about two minutes with the walking.`,
       `Every adviser is invented, including every answer to "How do they know?" Only cards marked REAL SOURCE are evidence, and their words are retold in simpler language.`,
       `The ledger facts come from sources written for teachers and by museums. Dates such as 1012, 1044, and 1119 are the dates those sources give.`,
       `The four ranks are a simplification. Historians disagree about how rigid the system was, and rank did not equal wealth. The game says so in "Who you are."`,

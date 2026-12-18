@@ -39,10 +39,12 @@ World.arrange(WORLD, { pre: true });
 WORLD.maps.s1.ents.some(e => e.stray) && !Object.values(WORLD.maps).some(m => m.ents.some(e => e.rank)) ? ok('before the lottery, no rank-only people stand anywhere') : fail('rank people appear before the lottery');
 if (!sectionFails) ok('every rank meets at least two rank-only people on each road, each on open ground');
 
-// silk prices never fall going west, and the east is the cheapest place to buy
-const sp = WORLD.silkPrice, east = ['s1', 's2'], mid = ['kashgar'], west = { N: ['n2', 'n3'], S: ['p2', 'p3'] };
-for (const r of ['N', 'S']) { const seq = east.concat(mid, west[r]).map(m => sp[m]); if (seq.some((v, i) => i && v < seq[i - 1])) fail(`silk prices fall going west on the ${r} road: ${seq}`); }
-Object.keys(sp).every(m => WORLD.maps[m].ents.some(e => e.silkboard)) ? ok('every silk price has a market board, and prices rise from 1 in the east to 4 in the west') : fail('a silk price has no board');
+// silk: the price rises at every town going west on both roads, and the end of the road pays most
+const TR = STORY.trade, townsOn = { N: ['s1', 's2', 's3', 'kashgar', 'n2', 'n3'], S: ['s1', 's2', 's3', 'kashgar', 'p2', 'p3'] };
+for (const r of ['N', 'S']) { const seq = townsOn[r].map(m => TR.silk[m]).concat([TR.end.plain]); if (seq.some((v, i) => i && v <= seq[i - 1])) fail(`silk does not get dearer at every stop on the ${r} road: ${seq}`); }
+if (!(TR.end.purple >= TR.end.plain * 2)) fail('purple silk should sell for at least twice the price of plain silk');
+Object.keys(TR.silk).every(m => WORLD.maps[m].ents.filter(e => e.silkboard).length === 1) ? ok(`silk costs more at every stop: ${townsOn.N.map(m => TR.silk[m]).join(', ')}, then ${TR.end.plain} at the end (purple ${TR.end.purple})`) : fail('a silk price has no market');
+{ const goods = Object.keys(TR.deals).map(m => TR.deals[m].good), a = goods.filter(g => g === 'a').length; a >= 3 && a <= 5 ? ok(`the good side load is "a" in ${a} towns and "b" in ${goods.length - a}, so position tells nothing`) : fail('the good side load is too often in the same place'); }
 // every place with a faith sound has a caption, so sound never carries something the screen does not show
 const fsrc = fs.readFileSync(__dirname + '/../src/sfx.js', 'utf8');
 const faiths = Object.values(WORLD.maps).filter(m => m.faith);
@@ -109,6 +111,53 @@ pb >= 80 && pc < pb / 2 && pc >= 0 ? ok(`points: careful journey ${pb}, careless
 const pk = journey('merchant', 'N', best).s.picks || {};
 Object.keys(pk).length >= 7 ? ok('the engine remembers the choice that stood in each place, for callbacks') : fail('choices are not remembered');
 
+section('3b. Trading and wealth');
+const Econ = require('./econ.js');
+{
+  const rows = Econ.table();
+  for (const r of rows) {
+    const who = r.role + ' ' + r.route;
+    for (const k of Object.keys(Econ.policies)) if (r[k] === 'dead') fail(`${who}: trading plan "${k}" kills a traveler who makes every strong choice`);
+    if (!(r.wrongDeals <= r.none && r.none < r.dealsOnly && r.none < r.silkOnly && r.silkOnly < r.sharp && r.sellsDye < r.sharp && r.dealsOnly < r.sharp)) fail(`${who}: trading plans are out of order: ${JSON.stringify(r)}`);
+  }
+  const lab = rows.find(r => r.role === 'laborer' && r.route === 'N'), mer = rows.find(r => r.role === 'merchant' && r.route === 'N');
+  if (!sectionFails) ok(`wealth at the end, north road: camel puller ${lab.none} with no trades, ${lab.silkOnly} silk only, ${lab.dealsOnly} good side loads only, ${lab.sellsDye} if the purple root is sold, ${lab.sharp} with every inference right; merchant ${mer.none} to ${mer.sharp}`);
+  const bp = E.ROLE_ORDER.map(role => Math.max(Econ.bestPlan(role, 'N'), Econ.bestPlan(role, 'S')));
+  Math.max(...bp) <= 511 ? ok(`the richest possible traveler ends with ${Math.max(...bp)}, which fits in a travel code (limit 511)`) : fail('wealth can overflow the travel code');
+  // a death takes back every trade made in that place
+  const s = E.newState(STORY, 'merchant', 0, 1); E.enter(STORY, s, 's1'); const before = JSON.stringify([s.silver, s.tr]);
+  E.buySilk(STORY, s, 3); E.takeDeal(STORY, s, 'a');
+  const dead = E.choicesFor(STORY, s, 's1').find(c => c.kind === 'death'); E.choose(STORY, s, 's1', dead.id); E.restore(STORY, s);
+  JSON.stringify([s.silver, s.tr]) === before ? ok('a death takes back every trade made in that place') : fail('trades survive a death: ' + JSON.stringify([s.silver, s.tr]));
+  // the same deadly way, tried again, costs a life but no more points
+  const p1 = E.points(s); E.choose(STORY, s, 's1', dead.id); E.restore(STORY, s); const p2 = E.points(s);
+  s.deaths === 2 && s.dpen === 1 && p1 === p2 && E.triedAt(s, 's1').n === 2 ? ok('a second death by the same choice counts as a life lost but costs no more points') : fail(`repeat death: deaths ${s.deaths}, penalized ${s.dpen}, points ${p1} then ${p2}`);
+  // wages: one payment at each new place for the two ranks that work for Yusuf
+  const w = Econ.run('laborer', 'N', () => {}, (st, id) => E.choicesFor(STORY, st, id).find(c => c.kind === 'best'));
+  const paidPlaces = Object.keys(w.flags).filter(f => f.indexOf('w_') === 0).length;
+  paidPlaces === 7 ? ok('a camel puller is paid at 7 new places, and starts with 1 paper note') : fail('wage places: ' + paidPlaces);
+  const m0 = Econ.run('merchant', 'N', () => {}); Object.keys(m0.flags).some(f => f.indexOf('w_') === 0) ? fail('a merchant was paid wages') : ok('merchants and envoys get no wages');
+  // the purple root: bought at Shazhou, wanted at Kashgar, used at Urgench or in Persia
+  const t = E.newState(STORY, 'merchant', 0, 1); t.scene = 's3';
+  const steps = [E.buyDye(STORY, t), (t.scene = 'fork', E.useDye(STORY, t)) === 0, (t.scene = 'n2', E.useDye(STORY, t)) === 4, t.tr.purple === 4 && t.tr.silk === 0 && t.tr.dye === 3];
+  steps.every(Boolean) ? ok('the purple root dyes every bale a traveler carries, once, and only at a dyer') : fail('purple root steps: ' + steps);
+  const u = E.newState(STORY, 'clerk', 0, 1); u.scene = 's3'; E.buyDye(STORY, u); u.scene = 'relay'; const sv = u.silver;
+  E.sellDye(STORY, u) && u.silver === sv + TR.dye.offer && (u.scene = 'p2', E.useDye(STORY, u)) === 0 ? ok('a traveler who sells the root at Kashgar gets 6 and has nothing for the dyer') : fail('selling the root went wrong');
+  // the robber at Trebizond takes goods as well as silver
+  const rb = E.newState(STORY, 'merchant', 0, 1); rb.route = 'S'; rb.scene = 'p3'; E.enter(STORY, rb, 'p3'); E.takeDeal(STORY, rb, 'a'); E.choose(STORY, rb, 'p3', 'b');
+  rb.silver === 0 && rb.tr.silk === 0 && !rb.tr.deal ? ok('the robber at Trebizond takes silver, silk, and the side load') : fail('the robber left goods behind');
+  // wealth becomes points only when the road ends
+  const fin = Econ.run('clerk', 'N', Econ.policies.sharp), wl = E.wealth(STORY, fin);
+  const mid2 = JSON.parse(JSON.stringify(fin)); mid2.ended = null;
+  E.points(fin) - E.points(mid2) === wl.total && wl.total === fin.wealthEnd ? ok(`at the end of the road, ${wl.total} in silver and goods becomes ${wl.total} points`) : fail('wealth is not counted once at the end');
+  // one side load at a time, a swap inside the town is free, and a town's price list grows as the road goes on
+  const d1 = E.newState(STORY, 'envoy', 0, 1); E.enter(STORY, d1, 's1');
+  const okDeal = E.takeDeal(STORY, d1, 'a') && d1.silver === 5 && E.takeDeal(STORY, d1, 'b') && d1.silver === 5 && d1.tr.deal.pick === 'b' && !E.takeDeal(STORY, d1, 'b') && E.dropDeal(STORY, d1) && d1.silver === 6 && !d1.tr.deal;
+  okDeal ? ok('a traveler carries one side load at a time, can swap it in the same town, and can give it back') : fail('side load rules');
+  const cap = E.newState(STORY, 'merchant', 0, 1); E.enter(STORY, cap, 's1'); cap.silver = 99; E.buySilk(STORY, cap, 99);
+  cap.tr.silk === TR.cap ? ok(`nobody can load more than ${TR.cap} bales`) : fail('the bale limit does not hold');
+}
+
 section('4. Lottery of birth');
 const counts = {}; let dates = 0;
 for (let m = 1; m <= 12; m++) for (let d = 1; d <= 31; d++) if (E.validDate(m, d)) { dates++; const r = E.roleForNumber(STORY, E.birthNumber(m, d)); if (!E.ROLE_ORDER.includes(r)) fail(`${m}/${d} gives no rank`); counts[r] = (counts[r] || 0) + 1; }
@@ -119,8 +168,9 @@ let trips = 0, caught = 0, typos = 0;
 const ALPH = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 for (const role of E.ROLE_ORDER) for (const route of ['N', 'S']) {
   const j = journey(role, route, best).s;
-  for (const stop of [1, 2, 3, 4, 5]) {
-    const code = E.encode(STORY, WORLD, j, stop), d = E.decode(STORY, WORLD, code); trips++;
+  for (const ver of [1, 2]) for (const stop of [1, 2, 3, 4, 5]) {
+    const code = E.encode(STORY, WORLD, j, stop, ver), d = E.decode(STORY, WORLD, code); trips++;
+    if (code.replace(/-/g, '').length !== (ver === 1 ? 16 : 24)) fail(`version ${ver} code has the wrong length: ${code}`);
     if (!d) { fail(`${role} ${route} stop ${stop}: code does not decode`); continue; }
     if (d.role !== role || d.stop !== stop) fail(`${role} ${route} stop ${stop}: decoded as ${d.role} stop ${d.stop}`);
     if (stop <= 4) { const r = E.resume(STORY, WORLD, code); if (!r) fail(`${role} stop ${stop}: cannot resume`); }
@@ -128,12 +178,28 @@ for (const role of E.ROLE_ORDER) for (const route of ['N', 'S']) {
     for (let k = 0; k < 6; k++) { const i = (k * 5 + stop) % chars.length, t = chars.slice(); t[i] = ALPH[(ALPH.indexOf(t[i]) + 1 + k) % 32]; typos++; if (!E.decode(STORY, WORLD, t.join(''))) caught++; }
   }
 }
-if (!sectionFails) ok(`${trips} codes round-trip and resume; ${caught} of ${typos} one-letter typos are caught (${Math.round(100 * caught / typos)}%)`);
+if (!sectionFails) ok(`${trips} codes round-trip and resume (old 16-character codes and new 24-character codes); ${caught} of ${typos} one-letter typos are caught (${Math.round(100 * caught / typos)}%)`);
+{
+  // a new code carries trade and points, and brings them back
+  const s = E.newState(STORY, 'clerk', 2, 14); E.enter(STORY, s, 's1'); s.dog = { name: 'Bori', mood: 3 };
+  E.buySilk(STORY, s, 2); E.takeDeal(STORY, s, 'a'); E.choose(STORY, s, 's1', 'a'); E.enter(STORY, s, 's2'); E.takeDeal(STORY, s, 'b'); E.choose(STORY, s, 's2', 'a'); E.enter(STORY, s, 'cp1');
+  E.award(s, 'x', 37, 'test'); s.tr.dye = 1;
+  const code = E.encode(STORY, WORLD, s), d = E.decode(STORY, WORLD, code), r = E.resume(STORY, WORLD, code);
+  const same = r && r.silver === s.silver && r.tr.silk === s.tr.silk && r.tr.dye === 1 && r.tr.deal && r.tr.deal.at === 's2' && r.tr.deal.pick === 'b' && r.dog && r.dog.mood === 3 && E.points(r) === E.points(s) && d.points === E.points(s) && r.cohort === 2 && r.number === 14;
+  same ? ok(`a new code brings back silver, silk, the purple root, a side load, Bori, and ${d.points} points`) : fail('a new code loses something: ' + JSON.stringify([r && r.silver, r && r.tr, d && d.points, E.points(s), r && E.points(r)]));
+  E.enter(STORY, r, 's3'); r.news && r.news.items.some(x => x.k === 'deal' && x.won) && r.news.items.some(x => x.k === 'wage') ? ok('after a code, the side load is still sold at the next stop, and wages go on') : fail('the side load from a code was not sold: ' + JSON.stringify(r.news));
+  const old = E.encode(STORY, WORLD, s, 1, 1), ro = E.resume(STORY, WORLD, old);
+  ro && ro.tr.silk === 0 && ro.silver === Math.min(15, s.silver) ? ok('an old 16-character code still opens the right stop, with no goods') : fail('an old code does not resume');
+  const L1 = E.parseLine(STORY, WORLD, 'Maria G.  ' + code), L2 = E.parseLine(STORY, WORLD, code.replace(/-/g, ' ') + ' Badgers 14'), L3 = E.parseLine(STORY, WORLD, 'Sam ' + old.toLowerCase());
+  L1.data && L1.label === 'Maria G.' && L2.data && L2.label === 'Badgers 14' && L3.data && L3.data.v === 1 ? ok('the teacher view reads new and old codes from messy lines') : fail('parseLine misses a code');
+  let fp = 0; for (let i = 0; i < 20000; i++) { let c = ''; for (let k = 0; k < 24; k++) c += ALPH[(Math.random() * 32) | 0]; if (E.decode(STORY, WORLD, c)) fp++; }
+  fp <= 12 ? ok(`${fp} of 20,000 random 24-character codes are accepted`) : fail(fp + ' random codes accepted');
+}
 if (caught / typos < .95) fail('fewer than 95% of typos are caught');
 
 section('6. Text style and length');
 let n = 0, total = 0;
-for (const [where, t, kind] of World.texts(WORLD)) {
+for (const [where, t, kind] of World.texts(WORLD, STORY)) {
   const s = plain(t); n++; total += words(s);
   if (/—/.test(s)) fail(`${where}: em dash`);
   if (kind === 'prose' && !/[.!?"”)]$/.test(s.trim())) fail(`${where}: does not end a sentence`);
@@ -146,7 +212,7 @@ if (!sectionFails) ok(`${n} world strings (${total} words) and the whole story: 
 
 section('7. Reading level');
 const syl = w => { w = w.toLowerCase().replace(/[^a-z]/g, ''); if (!w) return 0; if (w.length <= 3) return 1; w = w.replace(/(?:[^laeiouy]es|ed|[^laeiouy]e)$/, '').replace(/^y/, ''); const m = w.match(/[aeiouy]{1,2}/g); return m ? m.length : 1; };
-const corpus = [...World.texts(WORLD)].filter(x => x[2] === 'prose').map(x => plain(x[1])).join(' ');
+const corpus = [...World.texts(WORLD, STORY)].filter(x => x[2] === 'prose').map(x => plain(x[1])).join(' ');
 const sents = corpus.split(/[.!?]+\s/).filter(x => x.trim()), ws = corpus.split(/\s+/).filter(Boolean), sy = ws.reduce((a, w) => a + syl(w), 0);
 const grade = .39 * ws.length / sents.length + 11.8 * sy / ws.length - 15.59;
 grade <= 5 ? ok(`world text reads at about grade ${grade.toFixed(1)} (Flesch-Kincaid)`) : fail(`world text reads at grade ${grade.toFixed(1)}, above 5`);

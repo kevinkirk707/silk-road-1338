@@ -617,3 +617,48 @@ details.more > summary { cursor: pointer; }
 body.cutting #map, body.cutting .mapwrap { display: none; }
 .cut { padding-top: .2rem; } .cut-cv { width: min(100%, calc((100vh - 250px) * 2.13)); margin: 0 auto; }
 @media (hover: none) { .cut kbd { display: none; } }
+
+/* ---------- trading, nudges, and ways that cost a life (v2026.12.17) ---------- */
+.hud-silk .num { color: var(--ink); font-weight: 800; }
+.hud-silk .num.purple { color: #d59bff; text-shadow: 0 0 8px rgba(190, 110, 255, .7); }
+.rpg-goal .market b { color: var(--vocab); }
+.btn.go { justify-self: start; padding: .35rem .9rem; font-size: max(14px, .9rem); border-color: var(--prompt); color: var(--prompt); min-height: 2.4rem; }
+.btn.go:hover, .btn.go:focus-visible { background: var(--prompt); color: #000; border-color: var(--prompt); }
+.btn.go kbd { border: 1px solid currentColor; border-radius: 4px; padding: 0 .3em; margin-left: .3em; font: inherit; opacity: .8; }
+.btn.go.pulse { animation: hintpulse 1s ease-in-out infinite; outline: 3px solid var(--prompt); }
+.box.market { border-left-color: var(--date); } .box.market h2 { color: var(--date); }
+.box.news { border-left-color: var(--vocab); } .box.news h2 { color: var(--vocab); }
+.box.sale { border-left-color: var(--date); } .box.sale h2 { color: var(--date); }
+.box h3 { font-size: 1rem; margin: .9rem 0 .2rem; color: var(--people); }
+.box.market .row { display: flex; flex-wrap: wrap; gap: .5rem; margin: .35rem 0 .2rem; }
+.box.market .row:empty { display: none; }
+.box.market .btn.quiet { padding: .45rem .9rem; min-height: 2.75rem; }
+.salelist { list-style: none; margin: .5rem 0; padding: 0; max-width: 30rem; }
+.salelist li { display: flex; justify-content: space-between; gap: 1rem; padding: .2rem 0; border-bottom: 1px solid var(--line); }
+.salelist li b { font-variant-numeric: tabular-nums; color: var(--date); }
+.salelist li.total { border-bottom: 0; border-top: 2px solid var(--date); font-weight: 800; margin-top: .2rem; padding-top: .35rem; }
+.tradenotes p { margin: 0 0 .45em; }
+.tradelog { margin: .3rem 0 0; padding-left: 1.1rem; display: grid; gap: .3rem; }
+.tradelog li.won::marker { color: var(--good); } .tradelog li.lost::marker { color: var(--danger); }
+.triedlist { list-style: none; margin: .4rem 0; padding: 0; display: grid; gap: .25rem; }
+.triedlist li { display: grid; grid-template-columns: 1.2rem 1fr; gap: .35rem; }
+.tried { color: var(--danger); font-weight: 700; white-space: nowrap; }
+.choice.triedway { border-color: var(--danger); border-style: dashed; }
+.helpbox .over-h { margin-top: 0; }
+.match.teach { border: 2px solid var(--people); }
+.readsort .match.teach { display: block; margin-top: .3rem; font-weight: 400; }
+.board-h2 { margin: 1.2rem 0 .4rem; font-size: 1.2rem; }
+.board-top { list-style: decimal; margin: 0 0 .6rem 1.4rem; padding: 0; display: grid; gap: .25rem; max-width: 34rem; }
+.board-top li { padding: .15rem 0; }
+.board-top .b-seat { display: inline-block; min-width: 8.5rem; font-weight: 700; }
+.board-top .b-role { display: inline-block; min-width: 10rem; color: var(--dim); }
+.board-top b { color: var(--date); font-variant-numeric: tabular-nums; }
+/* fingers need bigger targets than a mouse does: 44 pixels at least */
+.rpg.touch .tool, .rpg.touch .btn, .rpg.touch .dlg-opts .choice, .rpg.touch .btn.go { min-height: 44px; }
+.rpg.touch .dlg-opts .btn.quiet, .rpg.touch .btn.dlg-next { min-width: 44px; }
+@media (pointer: coarse) { .tool, .btn, .choice, .bar button, .foot button, summary { min-height: 44px; } .foot nav button { padding: .5rem .6rem; } }
+@media (prefers-reduced-motion: reduce) { .btn.go.pulse { animation: none; } }
+/* on a narrow screen the market line keeps only the price, so that the tools stay in view */
+.rpg:not(.wide) .rpg-goal .market .roomy { display: none; }
+.rpg.touch .pad { grid-template-columns: repeat(3, 46px); grid-template-rows: repeat(3, 46px); }
+.pad button.pl { margin: 0; display: block; }

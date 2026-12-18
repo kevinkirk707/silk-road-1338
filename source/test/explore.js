@@ -4,12 +4,13 @@
    C reduced motion
    D random play (fuzz) from the title page
    E saved game reload keeps the dog, silk, curiosities
-   F resume from a travel code, then use the new things */
+   F resume from a travel code, then use the new things
+   G trading by hand in every town: every option of every trader in the picture, and every market button in Read mode */
 const { chromium } = require('playwright'), path = require('path'), http = require('http'), fs = require('fs');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const srv = http.createServer((q, r) => { r.writeHead(200, { 'content-type': 'text/html' }); r.end(fs.readFileSync(process.env.FILE || path.join(__dirname, '..', 'build', 'index.html'))); }).listen(8770);
-const URL = 'http://localhost:8770/index.html';
-const ONLY = process.env.ONLY || 'ABCDEF', want = k => ONLY.includes(k);
+const srv = http.createServer((q, r) => { r.writeHead(200, { 'content-type': 'text/html' }); r.end(fs.readFileSync(process.env.FILE || path.join(__dirname, '..', 'build', 'index.html'))); }).listen(+(process.env.PORT || 8770));
+const URL = 'http://localhost:' + (process.env.PORT || 8770) + '/index.html';
+const ONLY = process.env.ONLY || 'ABCDEFG', want = k => ONLY.includes(k);
 const PLACES = ['s1', 's2', 's3', 's4', 's5', 'fork', 'n1', 'n2', 'n3', 'p1', 'p2', 'p3'];
 const issues = []; const note = (k, m) => { issues.push(k + ': ' + m); console.log('  ISSUE ' + k + ': ' + m); };
 async function open(b, opts = {}) {
@@ -147,11 +148,11 @@ const enter = async (p, id, role) => {
     for (let i = 0; i < 4; i++) { const d = await p.evaluate(() => RPG.test.info().dlg); if (d === 'ask') break; await p.keyboard.press(' '); await sleep(220); }
     await p.click('[data-rpg="opt"][data-i="0"]'); await sleep(250); await clear();
     await p.evaluate(() => RPG.test.go('stallB')); await sleep(300); await clear();
-    const before = await p.evaluate(() => { const S = RPG.test.state(); return JSON.stringify({ dog: !!S.dog, bolts: S.flags.bolts, eggs: (S.eggs || []).length, silver: S.silver }); });
+    const before = await p.evaluate(() => { const S = RPG.test.state(); return JSON.stringify({ dog: !!S.dog, silk: S.tr.silk, eggs: (S.eggs || []).length, silver: S.silver }); });
     await sleep(600); await p.reload(); await sleep(500);
     const cont = await p.evaluate(() => { const b = [...document.querySelectorAll('[data-act]')].find(b => /continue|resume|keep going/i.test(b.innerText) && b.offsetParent); if (b) { b.click(); return b.innerText; } return null; });
     await sleep(600);
-    const after = await p.evaluate(() => { const S = RPG.test.state(); return S ? JSON.stringify({ dog: !!S.dog, bolts: S.flags.bolts, eggs: (S.eggs || []).length, silver: S.silver }) : 'none'; });
+    const after = await p.evaluate(() => { const S = RPG.test.state(); return S ? JSON.stringify({ dog: !!S.dog, silk: S.tr.silk, eggs: (S.eggs || []).length, silver: S.silver }) : 'none'; });
     console.log(`  before ${before}; continue button: ${cont}; after ${after}`);
     if (before !== after) note('save', `reload changed the game: ${before} -> ${after}`);
     if (errs.length) note('error', 'reload: ' + errs[0]); await p.close(); }
@@ -176,6 +177,48 @@ const enter = async (p, id, role) => {
     } else note('resume', 'could not find the code box');
     if (errs.length) note('error', 'resume: ' + errs[0]); await p.close(); }
 
+  }
+  if (want('G')) {
+  console.log('\nG. Trading by hand in every town');
+  const TOWNS = ['s1', 's2', 's3', 'fork', 'n2', 'n3', 'p2', 'p3'];
+  const sane = p => p.evaluate(() => { const S = RPG.test.state(), tr = S.tr, T = STORY.trade; const bad = []; if (!(S.silver >= 0) || S.silver !== Math.floor(S.silver)) bad.push('silver ' + S.silver); if (tr.silk < 0 || tr.purple < 0 || tr.silk + tr.purple > T.cap) bad.push('silk ' + tr.silk + '+' + tr.purple); if (![0, 1, 2, 3].includes(tr.dye)) bad.push('dye ' + tr.dye); if (tr.deal && !T.deals[tr.deal.at]) bad.push('deal ' + JSON.stringify(tr.deal)); return bad.join(', '); });
+  for (const role of ['laborer', 'merchant']) {
+    const { p, errs, info, clear } = await open(b);
+    await p.evaluate(r => { const S = RPG.test.state(); S.role = r; S.silver = 14; S.tr.silk = r === 'merchant' ? 4 : 0; }, role);
+    let picks = 0;
+    for (const sc of TOWNS) {
+      await enter(p, sc, role); await sleep(400); await clear();
+      const ids = await p.evaluate(() => { const i = RPG.test.info(); return WORLD.maps[i.map].ents.filter(e => e.trade || e.silkboard).map(e => e.id); });
+      for (const id of ids) for (let opt = 0; opt < 5; opt++) {
+        await p.evaluate(id => RPG.test.go(id), id); await sleep(200);
+        for (let k = 0; k < 6; k++) { const d = await info(); if (!d || d.dlg !== 'say') break; await p.keyboard.press(' '); await sleep(190); }
+        const d = await info(); if (!d || d.dlg !== 'ask') { await clear(); break; }
+        const n = await p.evaluate(() => document.querySelectorAll('#rpg-dlg [data-rpg="opt"]').length);
+        if (opt >= n) { await clear(); break; }
+        await sleep(260); await p.click(`#rpg-dlg [data-rpg="opt"][data-i="${opt}"]`); await sleep(300); picks++;
+        const bad = await sane(p); if (bad) note('trade', `${role} ${sc} ${id} option ${opt}: ${bad}`);
+        await clear();
+      }
+      await p.keyboard.press('j'); await sleep(200); await clear(); await p.keyboard.press('b'); await sleep(200); await clear();
+    }
+    // Read mode: press market buttons at random in every town
+    await p.evaluate(() => document.querySelector('[data-act="mode"]').click()); await sleep(300);
+    let seed = 99; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647; let presses = 0;
+    for (const sc of TOWNS) {
+      await p.evaluate(([id, role]) => { const S = RPG.test.state(); S.role = role; S.silver = Math.max(S.silver, 9); S.route = id[0] === 'p' ? 'S' : id[0] === 'n' ? 'N' : S.route; Engine.enter(STORY, S, id); document.querySelector('[data-act="mode"]').click(); document.querySelector('[data-act="mode"]').click(); }, [sc, role]); await sleep(300);
+      if (await p.evaluate(() => !!RPG.test.info())) { await p.evaluate(() => document.querySelector('[data-act="mode"]').click()); await sleep(300); }
+      if (!(await p.evaluate(() => !!document.querySelector('#market')))) { note('read', `${role} ${sc}: no market box in Read mode`); continue; }
+      for (let i = 0; i < 14; i++) {
+        const n = await p.evaluate(() => document.querySelectorAll('#market button[data-act]').length); if (!n) break;
+        await p.evaluate(k => document.querySelectorAll('#market button[data-act]')[k].click(), Math.floor(rnd() * n)); await sleep(90); presses++;
+        const bad = await sane(p); if (bad) note('trade', `${role} ${sc} Read mode: ${bad}`);
+      }
+      if (await p.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)) note('layout', `${role} ${sc}: the Read mode market is wider than the page`);
+    }
+    console.log(`  ${role}: ${picks} dialog options and ${presses} Read mode buttons pressed, ${errs.length} page errors; ends with ${await p.evaluate(() => { const S = RPG.test.state(); return S.silver + ' silver, ' + S.tr.silk + ' silk, ' + S.tr.purple + ' purple'; })}`);
+    [...new Set(errs)].slice(0, 4).forEach(e => note('error', 'trade ' + role + ': ' + e));
+    await p.close();
+  }
   }
   await b.close(); srv.close();
   console.log(`\n${issues.length} ISSUES`); process.exit(0);
